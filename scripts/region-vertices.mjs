@@ -27,6 +27,15 @@ function vertexHandles(points) {
 export function registerRegionVertexHandles() {
   const { PolygonShapeData } = foundry.data;
   const { ShapeControlsHandle } = foundry.canvas.containers;
+  const { Region } = foundry.canvas.placeables;
+  const redrawing = new WeakSet();
+  const redrawShapeControls = Region.prototype._redrawShapeControls;
+  Region.prototype._redrawShapeControls = function () {
+    if (redrawing.has(this)) return;
+    redrawing.add(this);
+    redrawShapeControls.call(this);
+    this._partialDraw(async () => {}).finally(() => redrawing.delete(this));
+  };
 
   Hooks.on('updateRegion', (region, changed) => {
     if ('shapes' in changed) region.object?._redrawShapeControls();
