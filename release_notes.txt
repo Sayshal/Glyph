@@ -1,3 +1,9 @@
-## Bug Fixes
+## Breaking Changes
 
-- Adding or removing a shape on a Region no longer draws its handles twice and freezes the canvas.
+- Glyph no longer registers as a Bondsmith automation trigger source.
+- Set Reputation, Track Actor, Set Faction Relation and Join/Leave Faction (Bondsmith) are replaced by Set Standing (Bondsmith). Triggers using the old actions need updating.
+- bondsmithRep() now takes a Bondsmith entry and an optional actor, and returns the party's standing when the actor is omitted.
+
+## New Features
+
+- Set Standing (Bondsmith) sets or adds to standing with a Bondsmith entry, found by id, linked document UUID or name. A blank actor changes the party's standing.
