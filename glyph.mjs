@@ -26,7 +26,6 @@ import { registerTriggerSheet } from './scripts/apps/trigger-config.mjs';
 import { MODULE } from './scripts/constants.mjs';
 import { registerTriggerBehavior } from './scripts/data/trigger-behavior.mjs';
 import { registerMattImportContextMenu } from './scripts/import/matt-scene-menu.mjs';
-import { registerBondsmithIntegration } from './scripts/integrations/bondsmith.mjs';
 import { registerCalendariaIntegration } from './scripts/integrations/calendaria.mjs';
 import { registerHeroMancerIntegration } from './scripts/integrations/hero-mancer.mjs';
 import { registerPeddlerIntegration } from './scripts/integrations/peddler.mjs';
@@ -92,7 +91,6 @@ Hooks.once('ready', () => {
   createApi();
   Hooks.callAll(MODULE.HOOKS.READY, game.modules.get(MODULE.ID).api);
   setTimeout(() => {
-    registerBondsmithIntegration();
     registerPeddlerIntegration();
   }, 0);
   ATLAS.log(3, 'Glyph ready.');

@@ -337,7 +337,10 @@ const FUNCTIONS = {
   sunrise: ([zone]) => (isModuleActive('calendaria') ? CALENDARIA.api.getSunrise(zone) : null),
   sunset: ([zone]) => (isModuleActive('calendaria') ? CALENDARIA.api.getSunset(zone) : null),
   tenacityCount: ([ref]) => (isModuleActive('tenacity') ? TENACITY.count(toActor(ref)) : 0),
-  bondsmithRep: ([id, type]) => (isModuleActive('bondsmith') ? BONDSMITH.api.reputation.get(id, type) : 0),
+  bondsmithRep: ([ref, actorRef]) => {
+    const entryId = isModuleActive('bondsmith') ? BONDSMITH.api.find(ref) : null;
+    return entryId ? (BONDSMITH.api.get(entryId, toActor(actorRef)?.uuid ?? null).value ?? 0) : 0;
+  },
   lightLevel: ([ref]) => (isModuleActive('tokenlightcondition') ? TLC.api.getLightLevel(ref?.object ?? ref) : null),
   effectiveLightLevel: ([ref]) => (isModuleActive('tokenlightcondition') ? TLC.api.getEffectiveLightLevel(ref?.object ?? ref) : null),
   activeMood: () => (isModuleActive('minstrel') ? (MINSTREL.runtime.moodDef(MINSTREL.runtime.active().at(-1)?.moodId)?.name ?? null) : null),
