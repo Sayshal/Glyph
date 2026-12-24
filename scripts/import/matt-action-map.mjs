@@ -817,7 +817,7 @@ function mattPercent(raw) {
     return { arg: String(num > 1 ? num : num * 100), exact: true };
   }
   const inline = text.match(INLINE_ROLL);
-  if (inline) return { arg: `roll("${inline[1].replace(/"/g, '\\"')}")`, exact: false };
+  if (inline) return { arg: `roll("${inline[1].replace(/\\/g, '\\\\').replace(/"/g, '\\"')}")`, exact: false };
   const bare = text.replace(/^=\s*/, '').replace(/\s*%$/, '').trim();
   const template = translateMattTemplate(bare);
   if (template && /^\{\{[^{}]+\}\}$/.test(template)) return { arg: template, exact: false };
