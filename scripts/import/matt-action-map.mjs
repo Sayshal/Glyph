@@ -20,7 +20,7 @@ const SELF_TILE = { kind: 'linkedTile', value: '' };
  * @returns {object} The resolved reference.
  */
 function requireRef(entry, defaultType, fallback = 'previous') {
-  const ref = referenceFromSentinel(entry ?? fallback, defaultType);
+  const ref = referenceFromSentinel(entry || fallback, defaultType);
   if (!ref) throw new Error('unresolved reference');
   return ref;
 }
@@ -59,10 +59,10 @@ function requireUuid(entry, defaultType) {
  * @returns {{single: true, ref: object}|{single: false, collection: string}} The resolved entity source.
  */
 function resolveTeleportEntity(entity) {
-  const id = idOf(entity) ?? 'token';
+  const id = idOf(entity) || 'token';
   if (id === 'within' || id === 'players') return { single: false, collection: id };
   if (id.startsWith('tagger')) return { single: false, collection: `tag:${id.slice(7)}` };
-  return { single: true, ref: requireRef(entity ?? 'token') };
+  return { single: true, ref: requireRef(entity || 'token') };
 }
 
 /**
@@ -114,6 +114,22 @@ function numericOrFormula(raw) {
   const formula = mattFormula(body);
   if (!formula) throw new Error('only a number, a template, or a roll converts - this is an expression MATT evaluates as JavaScript');
   return { relative, formula: negated ? `-(${formula})` : formula };
+}
+
+/** @type {RegExp} MATT's toggle idiom, `= {{entity.path}} == B ? A : B`, capturing the quote, path, B and A. */
+const TOGGLE_EXPRESSION = /^=?\s*\(?\s*(['"]?)\{\{\s*entity\.([\w.-]+)\s*\}\}\1\s*==\s*('[^']*'|"[^"]*"|-?[\d.]+)\s*\?\s*('[^']*'|"[^"]*"|-?[\d.]+)\s*:\s*\3\s*\)?$/;
+
+/**
+ * Read a MATT alter value as a toggle between two values.
+ * @param {object} data The MATT `alter` action data.
+ * @returns {{mode: 'toggle', value: *, toggleValue: *}|null} The `alter` node fields, or null when it isn't one.
+ */
+function toggleFields(data) {
+  const text = String(data.value ?? '').trim();
+  const [, , path, from, value] = text.match(TOGGLE_EXPRESSION) ?? [];
+  if (!path || path !== data.attribute) return null;
+  const literal = (raw) => (/^['"]/.test(raw) ? raw.slice(1, -1) : Number(raw));
+  return { mode: 'toggle', value: literal(value), toggleValue: literal(from) };
 }
 
 /**
@@ -250,17 +266,26 @@ export const ACTION_MAP = {
   createjournal: { convert: (data) => ({ type: 'createJournalNote', journalUuid: requireUuid(data.entity, 'journal'), location: requirePoint(data.location), icon: data.icon, snap: !!data.snap }) },
   activate: {
     convert: (data) => {
+      const modes = { activate: ['enable', 'show'], deactivate: ['disable', 'hide'], toggle: ['toggle', 'toggle'], previous: ['enable', 'hide'] };
+      const [triggerMode, ambientMode] = modes[data.activate] ?? [];
+      if (!triggerMode) throw new Error(`unrecognized state "${data.activate}"`);
+      const item = { kind: 'context', value: 'item' };
+      const triggerNode = { type: 'toggleTriggerBehavior', behavior: item, mode: triggerMode };
+      const ambientNode = { type: 'toggleAmbientVisibility', placeable: item, mode: ambientMode };
+      const id = idOf(data.entity);
+      const kind = data.collection || 'tiles';
+      if (id === 'within' && ['tiles', 'lights', 'sounds'].includes(kind)) {
+        return { type: 'forEach', collection: kind, filter: 'insideRegion({{item}}, {{region}})', body: [kind === 'tiles' ? triggerNode : ambientNode] };
+      }
+      const collection = multiCollection(data.entity);
+      if (collection) {
+        return { type: 'sequence', children: [triggerNode, ambientNode].map((node) => ({ type: 'forEach', collection, body: [node] })) };
+      }
       const ref = requireRef(data.entity, 'tiles', 'tile');
       const documentType = ref.kind === 'uuid' ? ref.value.split('.').at(-2) : null;
-      if (documentType === 'Tile' || (!documentType && (data.collection ?? 'tiles') === 'tiles')) {
-        if (ref.kind !== 'uuid') throw new Error("turning another tile on/off needs that tile's own trigger, which a Previous or Tagger target doesn't name at import time");
-        const mode = { activate: 'enable', deactivate: 'disable', toggle: 'toggle', previous: 'enable' }[data.activate];
-        if (!mode) throw new Error(`unrecognized state "${data.activate}"`);
-        return { type: 'toggleTriggerBehavior', behavior: { kind: '__pendingBehavior', value: ref.value }, mode };
-      }
-      const mode = { activate: 'show', deactivate: 'hide', toggle: 'toggle', previous: 'hide' }[data.activate];
-      if (!mode) throw new Error(`unrecognized state "${data.activate}"`);
-      return { type: 'toggleAmbientVisibility', placeable: ref, mode };
+      if (documentType === 'Tile') return { ...triggerNode, behavior: { kind: '__pendingBehavior', value: ref.value } };
+      if (!documentType && kind === 'tiles') return { ...triggerNode, behavior: ref };
+      return { ...ambientNode, placeable: ref };
     }
   },
   alter: {
@@ -269,6 +294,8 @@ export const ACTION_MAP = {
       const text = String(data.value ?? '').trim();
       const bool = text.match(/^=\s*(true|false)$/i);
       if (bool) return { ...node, value: bool[1].toLowerCase() === 'true' };
+      const toggle = toggleFields(data);
+      if (toggle) return { ...node, ...toggle };
       const relative = text.match(/^([+-])\s+(.+)$/);
       if (relative) {
         const body = relative[2].trim();
@@ -280,6 +307,7 @@ export const ACTION_MAP = {
     },
     partial: (data) => {
       const text = String(data.value ?? '').trim();
+      if (toggleFields(data)) return null;
       if (text.startsWith('=') && !/^=\s*(true|false)$/i.test(text))
         return 'MATT evaluated this value as JavaScript, so it converts to a Run Code action - check the expression reads the right property and returns the right type.';
       const relative = text.match(/^[+-]\s+(.+)$/);

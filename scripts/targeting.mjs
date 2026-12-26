@@ -144,6 +144,7 @@ registerResolver('players:active', {
 registerResolver('controlled', { label: 'GLYPH.COLLECTIONS.controlled', producedType: 'Token', resolve: () => canvas.tokens?.controlled.map((t) => t.document) ?? [] });
 registerResolver('notes', { label: 'GLYPH.COLLECTIONS.notes', producedType: 'Note', resolve: (context) => [...context.info.scene.notes] });
 registerResolver('regions', { label: 'GLYPH.COLLECTIONS.regions', producedType: 'Region', resolve: (context) => [...context.info.scene.regions] });
+registerResolver('lights', { label: 'GLYPH.COLLECTIONS.lights', producedType: 'AmbientLight', resolve: (context) => [...context.info.scene.lights] });
 registerResolver('sounds', { label: 'GLYPH.COLLECTIONS.sounds', producedType: 'AmbientSound', resolve: (context) => [...context.info.scene.sounds] });
 registerResolver('drawings', { label: 'GLYPH.COLLECTIONS.drawings', producedType: 'Drawing', resolve: (context) => [...context.info.scene.drawings] });
 registerResolver('tiles', { label: 'GLYPH.COLLECTIONS.tiles', producedType: 'Tile', resolve: (context) => [...context.info.scene.tiles] });

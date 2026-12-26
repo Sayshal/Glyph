@@ -27,6 +27,94 @@ const DROPPED_FIELDS = {
   pointer: 'Cosmetic hover cursor; glyph shows one automatically over a Region whose trigger listens for a click or hover, so this only matters on a tile that listens for neither.'
 };
 
+/** @type {RegExp} A UUID of something embedded in a Scene: the scene id, then the embedded path. */
+const SCENE_EMBEDDED_UUID = /Scene\.([a-zA-Z0-9]{16})((?:\.[A-Za-z]+\.[a-zA-Z0-9]{16})+)/g;
+
+/** @type {RegExp} A world document UUID, skipping the tail of a compendium one. */
+const WORLD_UUID = /(?<![\w.])(?:Actor|Item|JournalEntry|Macro|Playlist|RollTable|Scene)\.[a-zA-Z0-9]{16}(?:\.[A-Za-z]+\.[a-zA-Z0-9]{16})*/g;
+
+/**
+ * Ids this scene went by before a compendium import gave it a new one, read from references that only resolve here.
+ * @param {Scene|null} scene The scene being converted.
+ * @returns {string[]} The former scene ids.
+ */
+export function formerSceneIds(scene) {
+  const ids = new Set();
+  for (const [, id, path] of JSON.stringify(scene ?? null).matchAll(SCENE_EMBEDDED_UUID)) {
+    if (!ids.has(id) && !game.scenes.has(id) && fromUuidSync(`${scene.uuid}${path}`, { strict: false })) ids.add(id);
+  }
+  return [...ids];
+}
+
+/**
+ * Copy a MATT value with every former scene id swapped for the scene's current one.
+ * @param {*} value The raw MATT value.
+ * @param {Scene|null} scene The scene being converted.
+ * @param {string[]} formerIds The scene's former ids.
+ * @returns {*} The rewritten copy, or the value itself when there is nothing to swap.
+ */
+function rebaseReferences(value, scene, formerIds) {
+  if (!formerIds.length || value === undefined) return value;
+  return JSON.parse(formerIds.reduce((text, id) => text.replaceAll(id, scene.id), JSON.stringify(value)));
+}
+
+/** @type {Record<string, string>} Node types MATT runs on every match of a tag or group, keyed to the field naming it. */
+const EVERY_MATCH_FIELDS = {
+  addItem: 'actor',
+  addToCombat: 'token',
+  alter: 'target',
+  deleteEntity: 'target',
+  hurtHeal: 'actor',
+  moveTile: 'tile',
+  moveToken: 'token',
+  removeItem: 'actor',
+  rotateToken: 'token',
+  scrollingText: 'target',
+  tempTileImage: 'tile',
+  toggleTileVisibility: 'tile'
+};
+
+/**
+ * Wrap a node naming a tag or group in a loop, since a glyph reference resolves to its first match only.
+ * @param {object} node The converted glyph node.
+ * @returns {object} The node, looped over every match when it names more than one document.
+ */
+function loopOverMatches(node) {
+  const field = EVERY_MATCH_FIELDS[node?.type];
+  const ref = node?.[field];
+  const isGroup = ref?.kind === 'collection' && PLACEABLE_COLLECTIONS.includes(ref.value);
+  const collection = ref?.kind === 'tag' ? `tag:${ref.value}` : isGroup && ref.value;
+  return collection ? { type: 'forEach', collection, body: [{ ...node, [field]: { kind: 'context', value: 'item' } }] } : node;
+}
+
+/**
+ * Narrow the loops over a comma-joined tag list to documents carrying every tag, which is what MATT's "all" match means.
+ * @param {object} node The converted glyph node.
+ * @param {object} data The MATT action data.
+ * @returns {object} The node, with those loops filtered in place.
+ */
+function requireEveryTag(node, data) {
+  const { id, match } = data.entity ?? {};
+  if (match !== 'all' || typeof id !== 'string' || !id.startsWith('tagger') || !id.includes(',')) return node;
+  const tags = id.slice(7);
+  for (const loop of [node, ...(node?.children ?? [])]) {
+    if (loop?.type === 'forEach' && loop.collection === `tag:${tags}`) loop.filter = [loop.filter, `hasTag({{item}}, "${tags}")`].filter(Boolean).join(' && ');
+  }
+  return node;
+}
+
+/**
+ * Report lines for actions pointing at a document this world doesn't have.
+ * @param {object[]} actions The tile's whole flat MATT action list.
+ * @returns {object[]} One `partial` report line per affected action.
+ */
+function missingReferenceReport(actions) {
+  return actions.flatMap((entry) => {
+    const missing = [...new Set(JSON.stringify(entry).match(WORLD_UUID))].filter((uuid) => !fromUuidSync(uuid, { strict: false }));
+    return missing.length ? [{ level: 'partial', matt: entry, note: `Points at something that isn't in this world, so pick a new target after converting: ${missing.join(', ')}.` }] : [];
+  });
+}
+
 /**
  * A report note for a converted node whose text still holds a placeholder glyph can't resolve.
  * @param {object} node The converted glyph node.
@@ -34,7 +122,8 @@ const DROPPED_FIELDS = {
  * @returns {string|null} The note, or null when every placeholder resolves.
  */
 function templateNote(node, inLoop) {
-  if (!inLoop && JSON.stringify(node ?? null).includes('{{item')) {
+  const outsideLoops = JSON.stringify(node ?? null, (_key, value) => (value?.type === 'forEach' ? null : value));
+  if (!inLoop && outsideLoops.includes('{{item')) {
     return "MATT's `{{entity}}` names the action's own current selection, which glyph only binds inside a For Each - it was rewritten as `{{item}}` but resolves to nothing here.";
   }
   return hasUnresolvedTemplate(node) ? 'Text still holds a MATT `{{value...}}` placeholder with no glyph equivalent - rewrite it by hand.' : null;
@@ -65,7 +154,7 @@ function convertAction(entry, out, matt) {
     return stub(entry, out);
   }
   try {
-    const node = mapping.convert(entry.data ?? {}, matt, out);
+    const node = requireEveryTag(loopOverMatches(mapping.convert(entry.data ?? {}, matt, out)), entry.data ?? {});
     validateNode(node);
     const mapped = typeof mapping.partial === 'function' ? mapping.partial(entry.data ?? {}) : mapping.partial;
     const partial = mapped ?? templateNote(node, !!out.inLoop);
@@ -741,15 +830,16 @@ const MATT_REGION_BEHAVIOR = 'monks-active-tiles.triggerTile';
 /**
  * The core Region events a MATT `triggerTile` Region behavior fires `tile` from.
  * @param {TileDocument} tile The tile being converted.
+ * @param {string[]} formerIds The scene's former ids.
  * @returns {{events: string[], shared: boolean}} The event names, and whether one of those behaviors also drives another Tile.
  */
-function mattRegionBehaviorEvents(tile) {
+function mattRegionBehaviorEvents(tile, formerIds) {
   const events = new Set();
   let shared = false;
   for (const region of tile.parent?.regions ?? []) {
     for (const behavior of region.behaviors) {
       if (behavior.type !== MATT_REGION_BEHAVIOR || behavior.disabled) continue;
-      const uuids = [behavior.system.uuid ?? []].flat().filter(Boolean);
+      const uuids = rebaseReferences([behavior.system.uuid ?? []].flat().filter(Boolean), tile.parent, formerIds);
       if (!uuids.includes(tile.uuid)) continue;
       if (uuids.length > 1) shared = true;
       for (const event of behavior.system.events ?? []) events.add(event);
@@ -782,14 +872,15 @@ function doorWallNamesTile(entity, tile, wall) {
 /**
  * The door pseudo-events the walls pointing at `tile` actually enable, MATT's door trigger being opted into per wall.
  * @param {TileDocument} tile The tile being converted.
+ * @param {string[]} formerIds The scene's former ids.
  * @returns {{events: string[], checklock: boolean, matched: boolean}} The enabled event names, whether any wall wanted MATT's check-lock case, and whether any wall named the tile at all.
  */
-function mattDoorWalls(tile) {
+function mattDoorWalls(tile, formerIds) {
   const events = new Set();
   let checklock = false;
   let matched = false;
   for (const wall of tile.parent?.walls ?? []) {
-    const flags = wall.flags?.['monks-active-tiles'];
+    const flags = rebaseReferences(wall.flags?.['monks-active-tiles'], tile.parent, formerIds);
     if (!flags?.entity) continue;
     let entity = flags.entity;
     if (typeof entity === 'string') {
@@ -810,10 +901,11 @@ function mattDoorWalls(tile) {
 /**
  * The `door` mode's mapping narrowed to what the tile's own walls enable.
  * @param {TileDocument} tile The tile being converted.
+ * @param {string[]} formerIds The scene's former ids.
  * @returns {{pseudoEvents: string[], note: string}|null} A replacement mapping, or null to keep MODE_MAP's default fan-out.
  */
-function doorMapping(tile) {
-  const { events, checklock, matched } = mattDoorWalls(tile);
+function doorMapping(tile, formerIds) {
+  const { events, checklock, matched } = mattDoorWalls(tile, formerIds);
   if (!matched) return null;
   const lockNote = checklock ? " A wall also asked for MATT's Check Lock case - clicking an already-locked door - which core dispatches no event for; rebuild it by hand." : '';
   if (!events.length) return { pseudoEvents: [], note: `No wall pointing at this Tile enabled a door transition glyph can fire, so no door handler was wired.${lockNote}` };
@@ -884,11 +976,12 @@ function autoAnchorDispatch(actions, event, modes, used) {
 /**
  * Convert one MATT-flagged Tile into glyph shape, dry-run.
  * @param {TileDocument} tile A Tile carrying `flags.monks-active-tiles`.
+ * @param {string[]} formerIds The scene's former ids.
  * @returns {{regionShapes: object[], linkedTile: object|null, disabled: boolean, system: object, report: object[], stubs: object[], destinations: object[]}} The converted result.
  */
-export function convertTile(tile) {
-  const matt = tile.flags?.['monks-active-tiles'];
-  const report = [];
+export function convertTile(tile, formerIds) {
+  const matt = rebaseReferences(tile.flags?.['monks-active-tiles'], tile.parent, formerIds);
+  const report = missingReferenceReport(matt?.actions ?? []);
   const stubs = [];
   const destinations = [];
   if (!matt) {
@@ -903,7 +996,7 @@ export function convertTile(tile) {
     .split(',')
     .map((m) => m.trim())
     .filter(Boolean)) {
-    const mapping = mode === 'door' ? { ...MODE_MAP.door, ...(doorMapping(tile) ?? {}) } : MODE_MAP[mode];
+    const mapping = mode === 'door' ? { ...MODE_MAP.door, ...(doorMapping(tile, formerIds) ?? {}) } : MODE_MAP[mode];
     if (!mapping || mapping.manual) {
       if (mapping?.handler) {
         handlerKeys.add(mapping.handler);
@@ -919,7 +1012,7 @@ export function convertTile(tile) {
       modesByEvent.set(event, (modesByEvent.get(event) ?? new Set()).add(mode));
     }
   }
-  const fromRegion = mattRegionBehaviorEvents(tile);
+  const fromRegion = mattRegionBehaviorEvents(tile, formerIds);
   for (const event of fromRegion.events) {
     events.add(event);
     gates.set(event, null);
@@ -991,12 +1084,12 @@ export function convertTile(tile) {
 }
 
 /**
- * Every Tile on a scene carrying MATT trigger flags.
+ * Every Tile on a scene with MATT actions to run, skipping the empty flags MATT leaves on plain Tiles.
  * @param {Scene|undefined} scene The scene to scan.
  * @returns {TileDocument[]} Matching tiles.
  */
 export function findMattTiles(scene) {
-  return scene?.tiles.filter((tile) => !!tile.flags?.['monks-active-tiles']) ?? [];
+  return scene?.tiles.filter((tile) => tile.flags?.['monks-active-tiles']?.actions?.length) ?? [];
 }
 
 /**
@@ -1026,50 +1119,26 @@ export async function commitConversions(scene, entries) {
 
   await copyTileImageLists(scene);
 
-  const regions = [];
-  const behaviorUuidByTileUuid = {};
-  const pendingIndexes = [];
-  for (const { tile, converted } of entries) {
-    const system = foundry.utils.deepClone(converted.system);
-    let hasPending = false;
-    for (const event of Object.keys(system.handlers)) {
-      system.handlers[event] = resolveStubs(system.handlers[event], macroUuidByStubId);
-      system.handlers[event] = resolveDestinations(system.handlers[event], regionRefByDestId);
-      if (JSON.stringify(system.handlers[event]).includes('__pendingBehavior')) hasPending = true;
-    }
-    const [region] = await scene.createEmbeddedDocuments('Region', [
-      {
-        name: tile.name || 'MATT Import',
-        shapes: converted.regionShapes,
-        behaviors: [{ type: MODULE.BEHAVIOR_TYPE, system, disabled: converted.disabled }],
-        ...taggerFlags(tile, converted.linkedTile)
-      }
-    ]);
-    regions.push(region);
-    behaviorUuidByTileUuid[tile.uuid] = region.behaviors.find((b) => b.type === MODULE.BEHAVIOR_TYPE)?.uuid;
-    if (hasPending) pendingIndexes.push(regions.length - 1);
-    if (!converted.linkedTile) await tile.delete();
-  }
-
-  for (const i of pendingIndexes) {
-    const oldRegion = regions[i];
-    const { converted } = entries[i];
+  const planned = entries.map(({ tile, converted }) => ({ tile, converted, regionId: foundry.utils.randomID(), behaviorId: foundry.utils.randomID() }));
+  const behaviorUuidByTileUuid = Object.fromEntries(planned.map(({ tile, regionId, behaviorId }) => [tile.uuid, `${scene.uuid}.Region.${regionId}.RegionBehavior.${behaviorId}`]));
+  const regionData = planned.map(({ tile, converted, regionId, behaviorId }) => {
     const system = foundry.utils.deepClone(converted.system);
     for (const event of Object.keys(system.handlers)) {
       system.handlers[event] = resolveStubs(system.handlers[event], macroUuidByStubId);
       system.handlers[event] = resolveDestinations(system.handlers[event], regionRefByDestId);
       system.handlers[event] = resolvePendingBehaviors(system.handlers[event], behaviorUuidByTileUuid);
     }
-    const disabled = oldRegion.behaviors.find((b) => b.type === MODULE.BEHAVIOR_TYPE)?.disabled ?? false;
-    const name = oldRegion.name;
-    const shapes = oldRegion.shapes.map((s) => s.toObject());
-    await oldRegion.delete();
-    const [newRegion] = await scene.createEmbeddedDocuments('Region', [
-      { name, shapes, behaviors: [{ type: MODULE.BEHAVIOR_TYPE, system, disabled }], ...taggerFlags(entries[i].tile, entries[i].converted.linkedTile) }
-    ]);
-    regions[i] = newRegion;
-    behaviorUuidByTileUuid[entries[i].tile.uuid] = newRegion.behaviors.find((b) => b.type === MODULE.BEHAVIOR_TYPE)?.uuid;
-  }
+    return {
+      _id: regionId,
+      name: tile.name || 'MATT Import',
+      shapes: converted.regionShapes,
+      behaviors: [{ _id: behaviorId, type: MODULE.BEHAVIOR_TYPE, system, disabled: converted.disabled }],
+      ...taggerFlags(tile, converted.linkedTile)
+    };
+  });
+  const regions = await scene.createEmbeddedDocuments('Region', regionData, { keepId: true, keepEmbeddedIds: true });
+  const replacedTiles = entries.filter(({ converted }) => !converted.linkedTile).map(({ tile }) => tile.id);
+  if (replacedTiles.length) await scene.deleteEmbeddedDocuments('Tile', replacedTiles);
 
   return regions;
 }

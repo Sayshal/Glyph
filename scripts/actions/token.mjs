@@ -117,7 +117,7 @@ registerNodeType('createToken', {
 });
 
 /**
- * The value to write, resolving Add/Remove against the property's own current value - entries for a list, arithmetic for a number.
+ * The value to write, resolving Add/Remove/Toggle against the property's own current value - entries for a list, arithmetic for a number.
  * @param {object} node The `alter` node.
  * @param {Document} document The resolved document.
  * @param {*} value The resolved value.
@@ -127,6 +127,7 @@ function alterValue(node, document, value) {
   const mode = node.mode ?? 'set';
   if (mode === 'set') return value;
   const current = foundry.utils.getProperty(document, node.path);
+  if (mode === 'toggle') return String(current) === String(node.toggleValue) ? value : node.toggleValue;
   if (current instanceof Set || Array.isArray(current)) {
     const entries = Array.isArray(value) ? value : [value];
     const kept = [...current].filter((entry) => !entries.includes(entry));
@@ -150,12 +151,14 @@ registerNodeType('alter', {
       widget: 'select',
       label: 'GLYPH.ACTIONS.alter.FIELDS.mode.label',
       hint: 'GLYPH.ACTIONS.alter.FIELDS.mode.hint',
-      choices: { set: 'GLYPH.ALTER_MODE.set', add: 'GLYPH.ALTER_MODE.add', remove: 'GLYPH.ALTER_MODE.remove' }
-    }
+      choices: { set: 'GLYPH.ALTER_MODE.set', add: 'GLYPH.ALTER_MODE.add', remove: 'GLYPH.ALTER_MODE.remove', toggle: 'GLYPH.ALTER_MODE.toggle' }
+    },
+    { name: 'toggleValue', widget: 'json', label: 'GLYPH.ACTIONS.alter.FIELDS.toggleValue.label', hint: 'GLYPH.ACTIONS.alter.FIELDS.toggleValue.hint' }
   ],
   validate(node) {
     if (typeof node.path !== 'string' || !node.path) throw new Error('alter.path must be a non-empty string.');
-    if (node.mode && node.mode !== 'set' && node.value === undefined && !node.valueFormula) throw new Error('alter.value is required when the mode is Add or Remove.');
+    if (node.mode === 'toggle' && node.toggleValue === undefined) throw new Error('alter.toggleValue is required when the mode is Toggle.');
+    if (node.mode && node.mode !== 'set' && node.value === undefined && !node.valueFormula) throw new Error('alter.value is required when the mode is Add, Remove or Toggle.');
   },
   async execute(node, context) {
     const document = resolveReference(node.target, context);

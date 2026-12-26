@@ -18,11 +18,11 @@ registerRenderIntent('stopLoopingSound', ({ src, state, fade }) => {
 });
 
 /** Play a sound on this client, honoring per-client scene restriction, overlap prevention, and fade-in. */
-registerRenderIntent('playSoundIntent', async ({ src, volume, loop, channel, sceneId, preventOverlap, fadeIn }) => {
+registerRenderIntent('playSoundIntent', ({ src, volume, loop, channel, sceneId, preventOverlap, fadeIn }) => {
   if (sceneId && canvas.scene?.id !== sceneId) return;
   if (preventOverlap && [...game.audio.playing.values()].some((sound) => sound.src === src)) return;
   const sound = foundry.audio.AudioHelper.play({ src, volume: fadeIn ? 0 : volume, loop, channel, autoplay: true });
-  if (fadeIn) (await sound)?.fade(volume, { duration: fadeIn * 1000 });
+  if (fadeIn) sound.then((started) => started?.fade(volume, { duration: fadeIn * 1000 }));
 });
 
 /**

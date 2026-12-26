@@ -1,5 +1,5 @@
 import { MODULE } from '../constants.mjs';
-import { commitConversions, convertTile } from '../import/matt-import.mjs';
+import { commitConversions, convertTile, formerSceneIds } from '../import/matt-import.mjs';
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -19,7 +19,8 @@ export class MattImportDialog extends HandlebarsApplicationMixin(ApplicationV2) 
   constructor({ scene, tiles, ...options } = {}) {
     super(options);
     this.#scene = scene;
-    this.#entries = tiles.map((tile) => ({ tile, converted: convertTile(tile) }));
+    const formerIds = formerSceneIds(scene);
+    this.#entries = tiles.map((tile) => ({ tile, converted: convertTile(tile, formerIds) }));
   }
 
   /** @inheritDoc */
