@@ -1,9 +1,22 @@
-## Breaking Changes
-
-- Glyph no longer registers as a Bondsmith automation trigger source.
-- Set Reputation, Track Actor, Set Faction Relation and Join/Leave Faction (Bondsmith) are replaced by Set Standing (Bondsmith). Triggers using the old actions need updating.
-- bondsmithRep() now takes a Bondsmith entry and an optional actor, and returns the party's standing when the actor is omitted.
-
 ## New Features
 
-- Set Standing (Bondsmith) sets or adds to standing with a Bondsmith entry, found by id, linked document UUID or name. A blank actor changes the party's standing.
+- Alter Document has a new Toggle mode that switches a property between Value and Toggle Back To.
+- New Ambient Lights On This Scene collection.
+- The Active Tiles importer converts Activate actions that target tags, groups, or lights, sounds or tiles within this tile. For groups and tiles within this tile, it can't reach the triggers of invisible tiles, which become Regions.
+- The Active Tiles importer converts Activate actions that turn another tile on or off without a fixed target tile.
+- The Active Tiles importer converts two-value toggle expressions to the Toggle mode instead of Run Code.
+
+## Bug Fixes
+
+- Actions converted by the Active Tiles importer that target a tag or group now run on every match instead of only the first.
+- Play Sound with a fade-in no longer holds up the actions after it.
+- The Active Tiles importer escapes backslashes in imported percent rolls.
+- The Active Tiles importer keeps references when a compendium import gave the scene a new id.
+- The Active Tiles importer limits a multiple-tag "all" match to documents carrying every tag.
+- The Active Tiles importer no longer lists tiles without actions for conversion.
+- The Active Tiles importer reports actions pointing at documents missing from the world as partial instead of ready.
+- The Active Tiles importer uses the action's default target when a target is blank.
+
+## Changes
+
+- The Active Tiles importer converts faster by creating all Regions in one write.
