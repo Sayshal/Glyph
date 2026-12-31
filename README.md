@@ -8,7 +8,7 @@ The map does the work.
 ![GitHub Downloads (specific asset, all releases)](<https://img.shields.io/github/downloads/Sayshal/glyph/module.zip?style=for-the-badge&logo=foundryvirtualtabletop&logoColor=white&logoSize=auto&label=Downloads%20(Total)&color=ff144f>)
 
 ![Foundry Version](https://img.shields.io/endpoint?url=https%3A%2F%2Ffoundryshields.com%2Fversion%3Fstyle%3Dfor-the-badge%26url%3Dhttps%3A%2F%2Fgithub.com%2FSayshal%2Fglyph%2Freleases%2Flatest%2Fdownload%2Fmodule.json)
-[![Discord](https://dcbadge.limes.pink/api/server/PzzUwU9gdz)](https://discord.gg/PzzUwU9gdz)
+[![Discord](https://dcbadge.limes.pink/api/server/PzzUwU9gdz)](https://3deathsaves.com/discord)
 
 **[Read the Wiki](https://wiki.3deathsaves.com/glyph/)** for guides, API docs, and tips.
 
@@ -88,4 +88,4 @@ Find **Glyph** in Foundry's Module Browser, or paste this manifest URL:
 https://github.com/Sayshal/glyph/releases/latest/download/module.json
 ```
 
-Questions and ideas go to [Discord](https://discord.gg/PzzUwU9gdz). Guides are on the [Wiki](https://wiki.3deathsaves.com/glyph/).
+Questions and ideas go to [Discord](https://3deathsaves.com/discord). Guides are on the [Wiki](https://wiki.3deathsaves.com/glyph/).
