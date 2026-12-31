@@ -1,11 +1,11 @@
 ## New Features
 
-- Alter Document has a new Toggle mode that switches a property between Value and Toggle Back To.
-- New Ambient Lights On This Scene collection.
-- The Active Tiles importer converts Activate actions that target tags, groups, or lights, sounds or tiles within this tile.
-- The Active Tiles importer converts Activate actions that turn another tile on or off without a fixed target tile.
-- The Active Tiles importer converts two-value toggle expressions to the Toggle mode instead of Run Code.
+- Conditions can use a new `combatStarted()` function, which is true when the viewed encounter has begun.
+- Rename Program and Delete Program buttons appear for programs that do not belong to a subscribed event or to `manual`.
+- Renaming a program updates the dialog buttons, On Close and Call Handler fields in the same trigger that use it.
+- Show Dialog buttons are edited as rows of a label and a program, with Add Button and Delete, instead of a JSON box.
+- The Program tab has a New Program button beside the Editing list, for named programs that dialog buttons and Call Handler can run.
 
 ## Bug Fixes
 
-- 8 bugs squashed
+- 29 bugs squashed

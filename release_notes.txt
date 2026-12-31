@@ -1,22 +1,45 @@
 ## New Features
 
-- Alter Document has a new Toggle mode that switches a property between Value and Toggle Back To.
-- New Ambient Lights On This Scene collection.
-- The Active Tiles importer converts Activate actions that target tags, groups, or lights, sounds or tiles within this tile. For groups and tiles within this tile, it can't reach the triggers of invisible tiles, which become Regions.
-- The Active Tiles importer converts Activate actions that turn another tile on or off without a fixed target tile.
-- The Active Tiles importer converts two-value toggle expressions to the Toggle mode instead of Run Code.
+- A program name that is already used or contains a period is refused with a warning.
+- Conditions can use a new `combatStarted()` function, which is true when the viewed encounter has begun.
+- Rename Program and Delete Program buttons appear for programs that do not belong to a subscribed event or to `manual`.
+- Renaming a program updates the dialog buttons, On Close and Call Handler fields in the same trigger that use it.
+- Show Dialog buttons are edited as rows of a label and a program, with Add Button and Delete, instead of a JSON box.
+- The Program tab has a New Program button beside the Editing list, for named programs that dialog buttons and Call Handler can run.
+- While a Show Dialog action has no button rows, a list offers "Confirm button only" or "No buttons".
 
 ## Bug Fixes
 
-- Actions converted by the Active Tiles importer that target a tag or group now run on every match instead of only the first.
-- Play Sound with a fade-in no longer holds up the actions after it.
-- The Active Tiles importer escapes backslashes in imported percent rolls.
-- The Active Tiles importer keeps references when a compendium import gave the scene a new id.
-- The Active Tiles importer limits a multiple-tag "all" match to documents carrying every tag.
-- The Active Tiles importer no longer lists tiles without actions for conversion.
-- The Active Tiles importer reports actions pointing at documents missing from the world as partial instead of ready.
-- The Active Tiles importer uses the action's default target when a target is blank.
+- A dialog closes as soon as a button is clicked, instead of staying open until the button's program finishes.
+- A list with no saved value and no default shows blank instead of its first choice.
+- A saved value that is no longer in its list is still shown instead of the first choice.
+- A trigger no longer waits forever on a player's page that does not answer. It stops waiting after 10 seconds (30 for Change Scene and Preload Tile Images, Duration plus 10 for Scrolling Text). It then logs the player's name in the GM's console, checks for up to 5 more seconds that the page answers at all, and continues the program.
+- Ability Test and Skill Test with Prompt the Player, and Run Macro for a single user, first check for up to 5 seconds that the player's page answers. If it does not, the result is empty and the program continues.
+- Add or Remove from Combat with Start Combat on rolls initiative for tokens added after the encounter has begun, such as late arrivals to an Ambush Alert. When Roll Call is active with an initiative mode other than standard, that roll is left to Roll Call.
+- Applying a template switches the Program tab to the template's first event.
+- Checkboxes for these options, which are on by default, show as checked when they were never saved: Snap to Grid in Create Token and Teleport Token, Avoid Occupied Spaces, Post to Chat in Roll Table, Targeted, Post Chat Card, Fast Forward and Merge Result.
+- Clearing the Volume field of a Play Sound action returns it to 1 instead of saving a silent 0.
+- Clicked, Double-Clicked and the right-click events keep the selected token when the click itself deselects it, as happens with Foundry's Left-Click to Release Objects setting on.
+- Clicks and other Additional Events still waiting in line are dropped once the trigger is disabled. Two players clicking the same dropped item can no longer both pick it up.
+- Every list in a new Change Wall/Door action starts blank, and a blank list leaves that part of the wall unchanged.
+- Hidden tokens inside a Region no longer fire Token Exits when the trigger is disabled, its Region is hidden or the token is deleted. A hidden token that moves out still fires it.
+- Hidden tokens no longer fire Token Enters or Token Moves In, and no longer count toward Minimum Required. This includes hidden tokens already inside the Region when a trigger is turned on.
+- New Change Tile Image actions start with a Duration of 500 ms instead of 0.
+- New Control Tile Video actions start with a blank Start Offset. Play then resumes a paused video where it stopped instead of at the beginning.
+- New Play Playlist actions start with a blank Volume instead of 0. A blank Volume keeps the playlist sound's own volume.
+- New Play Sound actions start at Volume 1 on the Interface channel, instead of Volume 0 on Music.
+- On Close and the Roll Mode of Chat Message and Attack (dnd5e) have a blank choice and show it when nothing is picked.
+- On Close no longer runs when a button's program opens or closes a dialog.
+- Once a player's page fails to answer, later actions in the same run skip that player instead of waiting again. A page that is only slow is not skipped.
+- Play Sound, Change Global Volume, Control Tile Video and Preload Tile Images actions with no saved Audience show Everyone, which is who they reach, instead of Triggering User.
+- Run Macro actions with no saved Audience show GM, which is where the macro runs, instead of Triggering User.
+- Show Dialog buttons, `goto` form fields and On Close work on triggers with a Cooldown or Once Per Token. The program they run skips Cooldown, Once Per Token, Chance and Minimum Required. It appears in the History tab only if it fails.
+- Stop Token Movement works on a token that a player is moving, and the rest of the program runs afterward. Previously it failed with an error and ended the trigger.
+- The Ambush Alert recipe shows "An ambush begins!" only while the encounter has not begun, instead of for every token that enters. Triggers already made from the recipe are not changed.
+- The Editing list in the Program tab includes every program stored on the trigger, not only those of subscribed events. The choices of the Multi-Choice Portal recipe can now be opened and edited.
+- Toggle Condition, Toggle Tile Visibility and Toggle Light/Sound Visibility actions saved in the older format show the mode they run with, instead of the first choice.
+- Toggle Trigger actions with no saved Mode show Toggle, which is what they do, instead of Enable.
 
 ## Changes
 
-- The Active Tiles importer converts faster by creating all Regions in one write.
+- The shared Audience hint reads "Who this action reaches." instead of "Who sees this.".
