@@ -372,8 +372,8 @@ registerNodeType('showDialog', {
     { name: 'contentFile', widget: 'file', filePickerType: 'html', label: 'GLYPH.ACTIONS.showDialog.FIELDS.contentFile.label', hint: 'GLYPH.ACTIONS.showDialog.FIELDS.contentFile.hint' },
     { name: 'buttons', widget: 'dialogButtons', label: 'GLYPH.ACTIONS.showDialog.FIELDS.buttons.label', hint: 'GLYPH.ACTIONS.showDialog.FIELDS.buttons.hint' },
     { name: 'closeHandler', widget: 'handlerRef', nullable: true, label: 'GLYPH.ACTIONS.showDialog.FIELDS.closeHandler.label', hint: 'GLYPH.ACTIONS.showDialog.FIELDS.closeHandler.hint' },
-    { name: 'width', widget: 'number', label: 'GLYPH.ACTIONS.showDialog.FIELDS.width.label', hint: 'GLYPH.ACTIONS.showDialog.FIELDS.width.hint' },
-    { name: 'height', widget: 'number', label: 'GLYPH.ACTIONS.showDialog.FIELDS.height.label', hint: 'GLYPH.ACTIONS.showDialog.FIELDS.height.hint' },
+    { name: 'width', widget: 'number', nullable: true, label: 'GLYPH.ACTIONS.showDialog.FIELDS.width.label', hint: 'GLYPH.ACTIONS.showDialog.FIELDS.width.hint' },
+    { name: 'height', widget: 'number', nullable: true, label: 'GLYPH.ACTIONS.showDialog.FIELDS.height.label', hint: 'GLYPH.ACTIONS.showDialog.FIELDS.height.hint' },
     AUDIENCE_FIELD
   ],
   validate(node) {

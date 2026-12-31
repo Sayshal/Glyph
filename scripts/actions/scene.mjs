@@ -763,7 +763,7 @@ registerNodeType('panCanvas', {
   hint: 'GLYPH.ACTIONS.panCanvas.hint',
   fields: [
     { name: 'location', widget: 'point', label: 'GLYPH.ACTIONS.panCanvas.FIELDS.location.label', hint: 'GLYPH.ACTIONS.FIELDS.worldPoint.hint', required: true },
-    { name: 'scale', widget: 'number', min: 0.1, step: 0.1, label: 'GLYPH.ACTIONS.panCanvas.FIELDS.scale.label', hint: 'GLYPH.ACTIONS.panCanvas.FIELDS.scale.hint' },
+    { name: 'scale', widget: 'number', nullable: true, min: 0.1, step: 0.1, label: 'GLYPH.ACTIONS.panCanvas.FIELDS.scale.label', hint: 'GLYPH.ACTIONS.panCanvas.FIELDS.scale.hint' },
     AUDIENCE_FIELD
   ],
   validate(node) {
