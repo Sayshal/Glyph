@@ -73,11 +73,12 @@ export function scaffoldNode(type) {
   const node = { type };
   for (const slot of definition.slots ?? []) node[slot.name] = slot.optional ? undefined : [];
   for (const field of definition.fields ?? []) {
-    if (field.widget === 'select' && field.choices) node[field.name] = Object.keys(field.choices)[0];
+    if (field.initial !== undefined) node[field.name] = field.initial;
+    else if (field.nullable) node[field.name] = null;
+    else if (field.widget === 'select' && field.choices) node[field.name] = Object.keys(field.choices)[0];
     else if (field.widget === 'abilityTestType') node[field.name] = (getAbilityTestTypes() ?? Object.keys(field.choices))[0];
     else if (field.widget === 'systemAbility') node[field.name] = Object.keys(getAbilityChoices(node.testType) ?? {})[0] ?? '';
     else if (field.widget === 'systemSkill') node[field.name] = Object.keys(getSkillChoices() ?? {})[0] ?? '';
-    else if (field.nullable) node[field.name] = null;
     else if (field.widget === 'statusEffect') node[field.name] = Object.values(CONFIG.statusEffects)[0]?.id ?? '';
     else node[field.name] = widgetDefault(field.widget) ?? '';
   }
@@ -85,33 +86,50 @@ export function scaffoldNode(type) {
 }
 
 /**
- * Collect every `landing` tag reachable anywhere under `node`.
- * @param {object} node A program node.
+ * Walk every object and array reachable from a program node, itself first.
+ * @param {*} value The node to walk.
+ * @yields {object}
+ */
+function* walkTree(value) {
+  if (!value || typeof value !== 'object') return;
+  yield value;
+  for (const child of Object.values(value)) yield* walkTree(child);
+}
+
+/**
+ * Point every field that names a program at its new name, anywhere under `root`.
+ * @param {object} root A program node.
+ * @param {string} from The program's old name.
+ * @param {string} to The program's new name.
+ */
+export function renameHandlerRefs(root, from, to) {
+  for (const node of walkTree(root)) {
+    for (const field of getNodeType(node.type)?.fields ?? []) {
+      const value = node[field.name];
+      if (field.widget === 'handlerRef' && value === from) node[field.name] = to;
+      if (field.widget === 'dialogButtons' && Array.isArray(value)) for (const button of value) if (button.handler === from) button.handler = to;
+    }
+  }
+}
+
+/**
+ * Collect every `landing` tag reachable anywhere under `root`.
+ * @param {object} root A program node.
  * @param {Set<string>} [tags] Accumulator.
  * @returns {Set<string>} The accumulated tags.
  */
-export function collectLandingTags(node, tags = new Set()) {
-  if (!node || typeof node !== 'object') return tags;
-  if (node.type === 'landing' && typeof node.tag === 'string') tags.add(node.tag);
-  for (const value of Object.values(node)) {
-    if (Array.isArray(value)) value.forEach((n) => collectLandingTags(n, tags));
-    else if (value && typeof value === 'object') collectLandingTags(value, tags);
-  }
+export function collectLandingTags(root, tags = new Set()) {
+  for (const node of walkTree(root)) if (node.type === 'landing' && typeof node.tag === 'string') tags.add(node.tag);
   return tags;
 }
 
 /**
- * Collect every Set Current Collection name reachable anywhere under `node`.
- * @param {object} node A program node.
+ * Collect every Set Current Collection name reachable anywhere under `root`.
+ * @param {object} root A program node.
  * @param {Set<string>} [names] Accumulator.
  * @returns {Set<string>} The accumulated names.
  */
-export function collectCurrentNames(node, names = new Set()) {
-  if (!node || typeof node !== 'object') return names;
-  if (node.type === 'setCurrent' && typeof node.name === 'string' && node.name) names.add(node.name);
-  for (const value of Object.values(node)) {
-    if (Array.isArray(value)) value.forEach((n) => collectCurrentNames(n, names));
-    else if (value && typeof value === 'object') collectCurrentNames(value, names);
-  }
+export function collectCurrentNames(root, names = new Set()) {
+  for (const node of walkTree(root)) if (node.type === 'setCurrent' && typeof node.name === 'string' && node.name) names.add(node.name);
   return names;
 }

@@ -9,6 +9,7 @@ import { MODULE } from './constants.mjs';
  * @property {object} variables Lookup built from the persisted `{name, value}[]` array.
  * @property {*} previous Whatever the most recent producing action set it to, readable as `{{previous}}`.
  * @property {object} results Every producing action's result so far, merged, readable as `{{results.<name>}}`.
+ * @property {Set<string>} unresponsive Ids of users whose client did not answer during this run.
  */
 
 /** @type {Map<string, RunContext>} The live run context per behavior UUID, so one trigger can stop another's chain. */
@@ -35,7 +36,8 @@ export function createRunContext(source, behavior) {
     control: { stopped: false, skip: false, goto: null, pause: false },
     variables: Object.fromEntries((behavior?.getFlag(MODULE.ID, 'variables') ?? []).map((entry) => [entry.name, entry.value])),
     previous: null,
-    results: {}
+    results: {},
+    unresponsive: new Set()
   };
 }
 

@@ -14,6 +14,7 @@ export function registerTenacityActions() {
       {
         name: 'mode',
         widget: 'select',
+        fallback: 'grant',
         label: 'GLYPH.ACTIONS.tenacityMote.FIELDS.mode.label',
         required: true,
         choices: { grant: 'GLYPH.MOTE_MODE.grant', spend: 'GLYPH.MOTE_MODE.spend' }

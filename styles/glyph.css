@@ -8,6 +8,10 @@
 
   .glyph-program-tab .glyph-handler-picker {
     margin-bottom: var(--glyph-gap);
+
+    button {
+      flex: 0 0 auto;
+    }
   }
 
   .glyph-tree {
@@ -608,6 +612,27 @@
     display: flex;
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .glyph-dialog-buttons {
+    gap: 0.5rem;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .glyph-dialog-button {
+    gap: 0.5rem;
+    display: flex;
+    align-items: center;
+
+    > input,
+    > select {
+      flex: 1;
+    }
+
+    > button {
+      flex: 0 0 auto;
+    }
   }
 
   .glyph-point-coordinates label {

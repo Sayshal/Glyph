@@ -217,7 +217,10 @@ export const RECIPES = [
         system: buildTriggerSystem({
           events: ['tokenEnter'],
           handlers: {
-            tokenEnter: seq({ type: 'addToCombat', token: TOKEN, start: true }, { type: 'notification', text: 'An ambush begins!', level: 'warn', audience: 'everyone' })
+            tokenEnter: seq(
+              { type: 'if', condition: 'combatStarted() == false', then: [{ type: 'notification', text: 'An ambush begins!', level: 'warn', audience: 'everyone' }] },
+              { type: 'addToCombat', token: TOKEN, start: true }
+            )
           }
         })
       }

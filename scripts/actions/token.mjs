@@ -1,6 +1,7 @@
 import { batchDelete, batchUpdate } from '../batch.mjs';
 import { MODULE } from '../constants.mjs';
 import { registerNodeType } from '../nodes/registry.mjs';
+import { deliverRenderIntent, registerRenderIntent } from '../queries.mjs';
 import { resolveNumber, setResult } from '../run-context.mjs';
 import { resolveActorReference, resolvePoint, resolveReference } from '../targeting.mjs';
 
@@ -99,10 +100,11 @@ registerNodeType('createToken', {
     {
       name: 'placement',
       widget: 'select',
+      fallback: 'random',
       label: 'GLYPH.ACTIONS.createToken.FIELDS.placement.label',
       choices: { random: 'GLYPH.PLACEMENT.random', center: 'GLYPH.PLACEMENT.center', relative: 'GLYPH.PLACEMENT.relative' }
     },
-    { name: 'snap', widget: 'boolean', label: 'GLYPH.ACTIONS.createToken.FIELDS.snap.label' }
+    { name: 'snap', widget: 'boolean', fallback: true, label: 'GLYPH.ACTIONS.createToken.FIELDS.snap.label' }
   ],
   validate(node) {
     if (typeof node.actorUuid !== 'string' || !node.actorUuid) throw new Error('createToken.actorUuid must be a non-empty string.');
@@ -149,6 +151,7 @@ registerNodeType('alter', {
     {
       name: 'mode',
       widget: 'select',
+      fallback: 'set',
       label: 'GLYPH.ACTIONS.alter.FIELDS.mode.label',
       hint: 'GLYPH.ACTIONS.alter.FIELDS.mode.hint',
       choices: { set: 'GLYPH.ALTER_MODE.set', add: 'GLYPH.ALTER_MODE.add', remove: 'GLYPH.ALTER_MODE.remove', toggle: 'GLYPH.ALTER_MODE.toggle' }
@@ -208,6 +211,9 @@ function snappedShortOf(token, destination) {
   return token.getSnappedPosition(stepped);
 }
 
+// Only the client that started a movement can stop it.
+registerRenderIntent('stopTokenMovement', async ({ tokenUuid }) => (await fromUuid(tokenUuid))?.stopMovement());
+
 registerNodeType('stopTokenMovement', {
   category: 'token',
   label: 'GLYPH.ACTIONS.stopTokenMovement.label',
@@ -223,7 +229,8 @@ registerNodeType('stopTokenMovement', {
     const token = resolveReference(node.token, context);
     if (!token) return;
     const destination = node.snap ? token.movement.destination : null;
-    await token.stopMovement();
+    const { user } = token.movement;
+    if (user.active) await deliverRenderIntent(user, 'stopTokenMovement', { tokenUuid: token.uuid });
     if (destination) await token.update(snappedShortOf(token, destination));
   }
 });
@@ -291,6 +298,7 @@ registerNodeType('toggleCondition', {
     {
       name: 'mode',
       widget: 'select',
+      fallback: conditionMode,
       label: 'GLYPH.ACTIONS.toggleCondition.FIELDS.mode.label',
       hint: 'GLYPH.ACTIONS.toggleCondition.FIELDS.mode.hint',
       choices: {
@@ -328,7 +336,7 @@ registerNodeType('rollTable', {
   hint: 'GLYPH.ACTIONS.rollTable.hint',
   fields: [
     { name: 'tableUuid', widget: 'uuid', documentType: 'RollTable', label: 'GLYPH.ACTIONS.rollTable.FIELDS.tableUuid.label', required: true },
-    { name: 'displayChat', widget: 'boolean', label: 'GLYPH.ACTIONS.rollTable.FIELDS.displayChat.label' },
+    { name: 'displayChat', widget: 'boolean', fallback: true, label: 'GLYPH.ACTIONS.rollTable.FIELDS.displayChat.label' },
     { name: 'resultVariable', widget: 'text', label: 'GLYPH.ACTIONS.rollTable.FIELDS.resultVariable.label', hint: 'GLYPH.ACTIONS.rollTable.FIELDS.resultVariable.hint' }
   ],
   validate(node) {
@@ -349,7 +357,7 @@ registerNodeType('targetTokens', {
   hint: 'GLYPH.ACTIONS.targetTokens.hint',
   fields: [
     { name: 'token', widget: 'reference', label: 'GLYPH.ACTIONS.targetTokens.FIELDS.token.label', required: true },
-    { name: 'targeted', widget: 'boolean', label: 'GLYPH.ACTIONS.targetTokens.FIELDS.targeted.label' },
+    { name: 'targeted', widget: 'boolean', fallback: true, label: 'GLYPH.ACTIONS.targetTokens.FIELDS.targeted.label' },
     { name: 'releaseOthers', widget: 'boolean', label: 'GLYPH.ACTIONS.targetTokens.FIELDS.releaseOthers.label' }
   ],
   validate(node) {

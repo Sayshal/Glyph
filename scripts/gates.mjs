@@ -13,15 +13,18 @@ export function historyResetChanges() {
  * Whether a trigger event should proceed, applying every per-behavior config gate.
  * @param {RegionBehavior} behavior The trigger behavior document.
  * @param {RunSource['event']} event A normalized run source's event.
+ * @param {{anyHandler?: boolean, followUp?: boolean}} [options] `anyHandler` marks an on-demand run, which hidden tokens may start; `followUp` skips the attempt gates and leaves no record, for a run that continues one that already passed.
  * @returns {Promise<boolean>} Whether the trigger should proceed.
  */
-export async function checkGates(behavior, event) {
+export async function checkGates(behavior, event, { anyHandler = false, followUp = false } = {}) {
   const system = behavior.system;
   if (!userRestrictionAllows(system.userRestriction, event.user)) return false;
   if (!tokenRestrictionAllows(system.tokenRestriction, event.data?.token)) return false;
+  if (!anyHandler && isHiddenCrossing(event)) return false;
   if (!ATLAS.isPrimaryGM) return false;
   if (system.vision && !hasVision(event)) return false;
   if (game.paused && !system.allowPaused) return false;
+  if (followUp) return Hooks.call(MODULE.HOOKS.PRE_TRIGGER, behavior, event) !== false;
   const count = (behavior.getFlag(MODULE.ID, 'triggerCount') ?? 0) + 1;
   if (!passesAttemptGates(behavior, event, system, count)) {
     await behavior.setFlag(MODULE.ID, 'triggerCount', count);
@@ -70,6 +73,19 @@ function tokenRestrictionAllows(restriction, token) {
   if (!token) return true;
   const playerOwned = !!token.actor?.hasPlayerOwner;
   return restriction === 'gm' ? !playerOwned : playerOwned;
+}
+
+/** @type {string[]} Events core fires for a token entering a Region. */
+const ENTER_EVENTS = [CONST.REGION_EVENTS.TOKEN_ENTER, CONST.REGION_EVENTS.TOKEN_MOVE_IN];
+
+/**
+ * Whether the event is a hidden token entering, or one leaving without having moved, which core marks with a null `movement`.
+ * @param {RunSource['event']} event The event being considered.
+ * @returns {boolean}
+ */
+function isHiddenCrossing({ name, data }) {
+  if (!data?.token?.hidden) return false;
+  return ENTER_EVENTS.includes(name) || (name === CONST.REGION_EVENTS.TOKEN_EXIT && data.movement === null);
 }
 
 /**

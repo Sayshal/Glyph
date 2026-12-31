@@ -7,11 +7,12 @@ import { behaviorsLinkedTo } from './tile-link.mjs';
  * @param {string} behaviorUuid UUID of the RegionBehavior to trigger.
  * @param {string} [handler] The handler key to run.
  * @param {object} [data] Event payload the handler reads as top-level `{{path}}` values, e.g. a dialog form's fields. `data.token`, if present, must be a TokenDocument, and every other field must be JSON-safe.
+ * @param {{followUp?: boolean}} [options] `followUp` continues a run that already passed the gates, such as a dialog's button.
  * @returns {Promise<void>}
  */
-export async function runTrigger(behaviorUuid, handler = 'manual', data = {}) {
-  if (ATLAS.isPrimaryGM) return runTriggerAs(behaviorUuid, handler, data, game.user);
-  await queryPrimaryGM('runTrigger', data, { behaviorUuid, handler });
+export async function runTrigger(behaviorUuid, handler = 'manual', data = {}, { followUp = false } = {}) {
+  if (ATLAS.isPrimaryGM) return runTriggerAs(behaviorUuid, handler, data, game.user, followUp);
+  await queryPrimaryGM('runTrigger', data, { behaviorUuid, handler, followUp });
 }
 
 /**
@@ -20,16 +21,17 @@ export async function runTrigger(behaviorUuid, handler = 'manual', data = {}) {
  * @param {string} handler The handler key to run.
  * @param {object} data Event payload.
  * @param {User} user The user the run is attributed to.
+ * @param {boolean} [followUp] Whether this continues a run that already passed the gates.
  * @returns {Promise<void>}
  */
-async function runTriggerAs(behaviorUuid, handler, data, user) {
+async function runTriggerAs(behaviorUuid, handler, data, user, followUp = false) {
   const behavior = await fromUuid(behaviorUuid);
   if (!(behavior instanceof RegionBehavior) || behavior.type !== MODULE.BEHAVIOR_TYPE) throw new Error(`Glyph: "${behaviorUuid}" is not a glyph.trigger RegionBehavior.`);
-  await behavior.system.run({ name: handler, data, region: behavior.parent, user }, { anyHandler: true });
+  await behavior.system.run({ name: handler, data, region: behavior.parent, user }, { anyHandler: true, followUp });
 }
 
-registerQuery('runTrigger', async ({ behaviorUuid, handler, tokenUuid, data }, { user }) => {
-  await runTriggerAs(behaviorUuid, handler, { ...data, token: tokenUuid ? await fromUuid(tokenUuid) : null }, user);
+registerQuery('runTrigger', async ({ behaviorUuid, handler, tokenUuid, data, followUp }, { user }) => {
+  await runTriggerAs(behaviorUuid, handler, { ...data, token: tokenUuid ? await fromUuid(tokenUuid) : null }, user, followUp);
 });
 
 /** Add a power button to the Tile HUD for every enabled trigger linked to that Tile with a manual handler. */

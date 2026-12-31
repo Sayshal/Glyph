@@ -1,4 +1,5 @@
 <select data-path="{{path}}" data-field="value">
+  <option value="" selected disabled></option>
   {{#each resolvers}}
     <option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>
   {{/each}}

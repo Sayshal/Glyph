@@ -2,17 +2,18 @@ import { resolveAudience, sendToAudience } from '../audience.mjs';
 import { batchCreate, batchUpdate } from '../batch.mjs';
 import { runTrigger } from '../manual-trigger.mjs';
 import { registerNodeType } from '../nodes/registry.mjs';
-import { registerRenderIntent } from '../queries.mjs';
+import { DELIVERY_TIMEOUT, registerRenderIntent } from '../queries.mjs';
 import { interpolate } from '../run-context.mjs';
 import { resolveReference } from '../targeting.mjs';
 
 /** @type {string} Shared hint for a text field that interpolates `{{path}}` placeholders. */
 export const INTERPOLATED_TEXT_HINT = 'GLYPH.ACTIONS.FIELDS.interpolatedText.hint';
 
-/** @type {object} The shared "who sees this" field, added to every player-facing render action. */
+/** @type {object} The shared audience field, added to every player-facing render action. */
 export const AUDIENCE_FIELD = {
   name: 'audience',
   widget: 'select',
+  fallback: 'triggeringUser',
   label: 'GLYPH.ACTIONS.FIELDS.audience.label',
   hint: 'GLYPH.ACTIONS.FIELDS.audience.hint',
   choices: { triggeringUser: 'GLYPH.AUDIENCE.triggeringUser', everyone: 'GLYPH.AUDIENCE.everyone', players: 'GLYPH.AUDIENCE.players', gm: 'GLYPH.AUDIENCE.gm' }
@@ -46,6 +47,7 @@ registerRenderIntent('openActorSheet', async ({ uuid }) => {
 const CHAT_AUDIENCE_FIELD = {
   name: 'audience',
   widget: 'select',
+  fallback: 'everyone',
   label: 'GLYPH.ACTIONS.FIELDS.audience.label',
   hint: 'GLYPH.ACTIONS.chatMessage.FIELDS.audience.hint',
   choices: { everyone: 'GLYPH.AUDIENCE.everyone', players: 'GLYPH.AUDIENCE.players', gm: 'GLYPH.AUDIENCE.gm', triggeringUser: 'GLYPH.AUDIENCE.triggeringUser' }
@@ -121,9 +123,16 @@ registerNodeType('chatMessage', {
     { name: 'flavor', widget: 'text', label: 'GLYPH.ACTIONS.chatMessage.FIELDS.flavor.label', hint: INTERPOLATED_TEXT_HINT },
     { name: 'speaker', widget: 'reference', label: 'GLYPH.ACTIONS.chatMessage.FIELDS.speaker.label', hint: 'GLYPH.ACTIONS.chatMessage.FIELDS.speaker.hint' },
     { name: 'inCharacter', widget: 'boolean', label: 'GLYPH.ACTIONS.chatMessage.FIELDS.inCharacter.label' },
-    { name: 'bubble', widget: 'select', label: 'GLYPH.ACTIONS.chatMessage.FIELDS.bubble.label', hint: 'GLYPH.ACTIONS.chatMessage.FIELDS.bubble.hint', choices: CHAT_BUBBLE_CHOICES },
+    {
+      name: 'bubble',
+      widget: 'select',
+      fallback: 'message',
+      label: 'GLYPH.ACTIONS.chatMessage.FIELDS.bubble.label',
+      hint: 'GLYPH.ACTIONS.chatMessage.FIELDS.bubble.hint',
+      choices: CHAT_BUBBLE_CHOICES
+    },
     CHAT_AUDIENCE_FIELD,
-    { name: 'rollMode', widget: 'rollMode', label: 'GLYPH.ACTIONS.chatMessage.FIELDS.rollMode.label' },
+    { name: 'rollMode', widget: 'rollMode', nullable: true, label: 'GLYPH.ACTIONS.chatMessage.FIELDS.rollMode.label' },
     { name: 'language', widget: 'language', label: 'GLYPH.ACTIONS.chatMessage.FIELDS.language.label', hint: 'GLYPH.ACTIONS.chatMessage.FIELDS.language.hint' }
   ],
   validate(node) {
@@ -163,6 +172,7 @@ registerNodeType('notification', {
     {
       name: 'level',
       widget: 'select',
+      fallback: 'info',
       label: 'GLYPH.ACTIONS.notification.FIELDS.level.label',
       choices: { info: 'GLYPH.NOTIFICATION_LEVEL.info', warn: 'GLYPH.NOTIFICATION_LEVEL.warn', error: 'GLYPH.NOTIFICATION_LEVEL.error' }
     },
@@ -210,8 +220,8 @@ registerNodeType('scrollingText', {
     { name: 'text', widget: 'text', label: 'GLYPH.ACTIONS.scrollingText.FIELDS.text.label', hint: INTERPOLATED_TEXT_HINT, required: true },
     { name: 'color', widget: 'text', label: 'GLYPH.ACTIONS.scrollingText.FIELDS.color.label', hint: 'GLYPH.ACTIONS.scrollingText.FIELDS.color.hint' },
     { name: 'duration', widget: 'number', min: 0, step: 100, label: 'GLYPH.ACTIONS.scrollingText.FIELDS.duration.label', hint: 'GLYPH.ACTIONS.scrollingText.FIELDS.duration.hint' },
-    { name: 'anchor', widget: 'select', label: 'GLYPH.ACTIONS.scrollingText.FIELDS.anchor.label', choices: TEXT_ANCHOR_CHOICES },
-    { name: 'direction', widget: 'select', label: 'GLYPH.ACTIONS.scrollingText.FIELDS.direction.label', choices: TEXT_ANCHOR_CHOICES },
+    { name: 'anchor', widget: 'select', fallback: 'center', label: 'GLYPH.ACTIONS.scrollingText.FIELDS.anchor.label', choices: TEXT_ANCHOR_CHOICES },
+    { name: 'direction', widget: 'select', fallback: 'top', label: 'GLYPH.ACTIONS.scrollingText.FIELDS.direction.label', choices: TEXT_ANCHOR_CHOICES },
     AUDIENCE_FIELD
   ],
   validate(node) {
@@ -222,14 +232,15 @@ registerNodeType('scrollingText', {
     const target = resolveReference(node.target, context);
     const origin = typeof target?.getCenterPoint === 'function' ? target.getCenterPoint() : (target?.object?.center ?? target);
     if (!origin) return;
-    await sendToAudience(node.audience, context, 'scrollingText', {
+    const data = {
       origin,
       text: interpolate(node.text, context),
       fill: node.color,
       duration: node.duration || undefined,
       anchor: node.anchor ? CONST.TEXT_ANCHOR_POINTS[node.anchor.toUpperCase()] : undefined,
       direction: node.direction ? CONST.TEXT_ANCHOR_POINTS[node.direction.toUpperCase()] : undefined
-    });
+    };
+    await sendToAudience(node.audience, context, 'scrollingText', data, DELIVERY_TIMEOUT + (node.duration || 0));
   }
 });
 
@@ -310,6 +321,7 @@ registerRenderIntent('showDialog', ({ title, content, buttons, closeHandler, wid
   openDialogs.get(behaviorUuid)?.close();
   const token = tokenUuid ? fromUuidSync(tokenUuid) : null;
   let submitted = false;
+  const continueRun = (handler, data) => runTrigger(behaviorUuid, handler, { ...data, token }, { followUp: true });
   const body = document.createElement('div');
   body.innerHTML = content?.includes('<') ? content : `<p>${content ?? ''}</p>`;
   const dialog = new foundry.applications.api.DialogV2({
@@ -321,7 +333,9 @@ registerRenderIntent('showDialog', ({ title, content, buttons, closeHandler, wid
         ? buttons.map((button, i) => ({
             action: `button${i}`,
             label: button.label,
-            callback: (_event, _target, dlg) => (button.handler ? runTrigger(behaviorUuid, button.handler, { ...dialogFormData(dlg), token }) : undefined)
+            callback: (_event, _target, dlg) => {
+              if (button.handler) continueRun(button.handler, dialogFormData(dlg));
+            }
           }))
         : [{ action: NO_BUTTON, label: '', style: { display: 'none' } }]
       : [{ action: 'button0', label: _loc('COMMON.Confirm') }],
@@ -329,13 +343,13 @@ registerRenderIntent('showDialog', ({ title, content, buttons, closeHandler, wid
       submitted = true;
       if (result !== undefined && result !== NO_BUTTON) return;
       const data = dialogFormData(dlg);
-      if (data.goto) runTrigger(behaviorUuid, String(data.goto), { ...data, token });
+      if (data.goto) continueRun(String(data.goto), data);
     }
   });
   dialog.addEventListener(
     'close',
     () => {
-      if (!submitted && closeHandler) runTrigger(behaviorUuid, closeHandler, { token });
+      if (!submitted && closeHandler) continueRun(closeHandler);
     },
     { once: true }
   );
@@ -356,8 +370,8 @@ registerNodeType('showDialog', {
     { name: 'title', widget: 'text', label: 'GLYPH.ACTIONS.showDialog.FIELDS.title.label', hint: INTERPOLATED_TEXT_HINT },
     { name: 'content', widget: 'textarea', label: 'GLYPH.ACTIONS.showDialog.FIELDS.content.label', hint: INTERPOLATED_TEXT_HINT },
     { name: 'contentFile', widget: 'file', filePickerType: 'html', label: 'GLYPH.ACTIONS.showDialog.FIELDS.contentFile.label', hint: 'GLYPH.ACTIONS.showDialog.FIELDS.contentFile.hint' },
-    { name: 'buttons', widget: 'json', label: 'GLYPH.ACTIONS.showDialog.FIELDS.buttons.label', hint: 'GLYPH.ACTIONS.showDialog.FIELDS.buttons.hint' },
-    { name: 'closeHandler', widget: 'handlerRef', label: 'GLYPH.ACTIONS.showDialog.FIELDS.closeHandler.label', hint: 'GLYPH.ACTIONS.showDialog.FIELDS.closeHandler.hint' },
+    { name: 'buttons', widget: 'dialogButtons', label: 'GLYPH.ACTIONS.showDialog.FIELDS.buttons.label', hint: 'GLYPH.ACTIONS.showDialog.FIELDS.buttons.hint' },
+    { name: 'closeHandler', widget: 'handlerRef', nullable: true, label: 'GLYPH.ACTIONS.showDialog.FIELDS.closeHandler.label', hint: 'GLYPH.ACTIONS.showDialog.FIELDS.closeHandler.hint' },
     { name: 'width', widget: 'number', label: 'GLYPH.ACTIONS.showDialog.FIELDS.width.label', hint: 'GLYPH.ACTIONS.showDialog.FIELDS.width.hint' },
     { name: 'height', widget: 'number', label: 'GLYPH.ACTIONS.showDialog.FIELDS.height.label', hint: 'GLYPH.ACTIONS.showDialog.FIELDS.height.hint' },
     AUDIENCE_FIELD
@@ -479,6 +493,7 @@ registerNodeType('writeToJournal', {
     {
       name: 'mode',
       widget: 'select',
+      fallback: 'append',
       label: 'GLYPH.ACTIONS.writeToJournal.FIELDS.mode.label',
       choices: { append: 'GLYPH.JOURNAL_MODE.append', prepend: 'GLYPH.JOURNAL_MODE.prepend', overwrite: 'GLYPH.JOURNAL_MODE.overwrite', insert: 'GLYPH.JOURNAL_MODE.insert' }
     },

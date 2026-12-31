@@ -71,7 +71,7 @@ function regionsAtPoint(pos) {
 function checkRegionClick(name, { shiftKey, altKey, ctrlKey, metaKey }) {
   const { x, y } = canvas.mousePosition;
   const regions = regionsAtPoint({ x, y });
-  dispatchInteractivePseudoEvent(regions, name, { token: canvas.tokens.controlled[0]?.document ?? null, point: { x, y }, shiftKey, altKey, ctrlKey, metaKey });
+  dispatchInteractivePseudoEvent(regions, name, { token: canvas.tokens.controlled[0]?.document ?? pressedToken, point: { x, y }, shiftKey, altKey, ctrlKey, metaKey });
 }
 
 /**
@@ -103,6 +103,9 @@ function checkRegionHover(pos) {
 /** @type {number|null} Pending single-click dispatch timer, cancelled by a following dblclick. */
 let clickTimer = null;
 
+/** @type {TokenDocument|null} The token selected when the pointer was pressed, since the press itself can deselect it. */
+let pressedToken = null;
+
 /** @type {number|null} Pending single-right-click dispatch timer, cancelled by a following right-click. */
 let rightClickTimer = null;
 
@@ -114,9 +117,19 @@ export function registerPseudoEvents() {
       if (!ATLAS.isPrimaryGM) return;
       dispatchPseudoEvent(canvas.scene?.regions ?? [], 'canvasDarknessChanged', event.environmentData);
     });
+    document.addEventListener(
+      'pointerdown',
+      ({ target }) => {
+        if (target === canvas.app.view && !clickTimer && !rightClickTimer) pressedToken = canvas.tokens.controlled[0]?.document ?? null;
+      },
+      { capture: true }
+    );
     canvas.app.view.addEventListener('click', (event) => {
       clearTimeout(clickTimer);
-      clickTimer = setTimeout(() => checkRegionClick('click', event), 300);
+      clickTimer = setTimeout(() => {
+        clickTimer = null;
+        checkRegionClick('click', event);
+      }, 300);
     });
     canvas.app.view.addEventListener('contextmenu', (event) => {
       if (rightClickTimer) {
@@ -131,6 +144,7 @@ export function registerPseudoEvents() {
     });
     canvas.app.view.addEventListener('dblclick', (event) => {
       clearTimeout(clickTimer);
+      clickTimer = null;
       checkRegionClick('dblclick', event);
     });
   });

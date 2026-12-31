@@ -30,16 +30,13 @@ function normalizeChoices(choices) {
 }
 
 /**
- * Blank-first choice list of Minstrel moods or pads, keeping a stored id that no longer exists.
+ * Blank-first choice list of Minstrel moods or pads.
  * @param {{id: string}[]} items Minstrel moods or pads.
  * @param {string} labelKey The item property holding its display name.
- * @param {string} value The field's current value.
  * @returns {{value: string, label: string}[]} The choice list.
  */
-function minstrelChoices(items, labelKey, value) {
-  const choices = [{ value: '', label: '' }, ...items.map((item) => ({ value: item.id, label: item[labelKey] || item.id }))];
-  if (value && !items.some((item) => item.id === value)) choices.push({ value, label: value });
-  return choices;
+function minstrelChoices(items, labelKey) {
+  return [{ value: '', label: '' }, ...items.map((item) => ({ value: item.id, label: item[labelKey] || item.id }))];
 }
 
 /** The active system's language keys, flattened out of its nested CONFIG groups. */
@@ -72,7 +69,7 @@ function referenceParts(ref, path) {
 }
 
 /**
- * Build the plain-data view model for one field's widget.
+ * Build the plain-data view model for one field's widget, before its stored value is checked against its choices.
  * @param {object} field A field descriptor from a node type's `fields` metadata.
  * @param {*} value The field's current value.
  * @param {string} path The dotted path to this field's owning node.
@@ -80,7 +77,7 @@ function referenceParts(ref, path) {
  * @param {object} node The owning node instance, for widgets that read a sibling field.
  * @returns {object} The widget view model.
  */
-function buildWidget(field, value, path, ui, node) {
+function widgetModel(field, value, path, ui, node) {
   const base = { path, fieldName: field.name, widgetName: field.widget, numeric: !!field.numeric, nullable: !!field.nullable };
   switch (field.widget) {
     case 'textarea':
@@ -111,9 +108,7 @@ function buildWidget(field, value, path, ui, node) {
     case 'systemAbility': {
       const choices = getAbilityChoices(node.testType);
       if (!choices) return { ...base, kind: 'text', value: value ?? '' };
-      const options = normalizeChoices(choices);
-      if (value && !(value in choices)) options.push({ value, label: value });
-      return { ...base, kind: 'select', choices: options, selected: [String(value)] };
+      return { ...base, kind: 'select', choices: normalizeChoices(choices), selected: [String(value)] };
     }
     case 'systemSkill': {
       const choices = getSkillChoices();
@@ -149,9 +144,7 @@ function buildWidget(field, value, path, ui, node) {
       const effects = Object.values(CONFIG.statusEffects)
         .map((s) => ({ value: s.id, label: _loc(s.name ?? s.label), order: s.order ?? 0 }))
         .sort((a, b) => a.order - b.order || a.label.localeCompare(b.label, game.i18n.lang));
-      const choices = [{ value: '', label: '' }, ...effects];
-      if (value && !effects.some((s) => s.value === value)) choices.push({ value, label: value });
-      return { ...base, kind: 'select', choices, selected: [value || ''] };
+      return { ...base, kind: 'select', choices: [{ value: '', label: '' }, ...effects], selected: [value || ''] };
     }
     case 'fxmasterEffect': {
       const choices = Object.entries(CONFIG.fxmaster?.particleEffects ?? {}).map(([key, effect]) => ({
@@ -162,9 +155,9 @@ function buildWidget(field, value, path, ui, node) {
       return { ...base, kind: 'select', choices, selected: [value] };
     }
     case 'minstrelMood':
-      return { ...base, kind: 'select', choices: minstrelChoices(MINSTREL.moods.list(), 'name', value), selected: [value || ''] };
+      return { ...base, kind: 'select', choices: minstrelChoices(MINSTREL.moods.list(), 'name'), selected: [value || ''] };
     case 'minstrelPad':
-      return { ...base, kind: 'select', choices: minstrelChoices(MINSTREL.soundboard.list(), 'label', value), selected: [value || ''] };
+      return { ...base, kind: 'select', choices: minstrelChoices(MINSTREL.soundboard.list(), 'label'), selected: [value || ''] };
     case 'language': {
       const choices = languageChoices();
       if (!choices.length) return { ...base, kind: 'text', value: value ?? '' };
@@ -183,6 +176,17 @@ function buildWidget(field, value, path, ui, node) {
       return { ...base, kind: 'tagRef', value: value ?? '', listId: `glyph-landings-${path.replace(/\./g, '-')}`, tags: [...ui.landingTags] };
     case 'handlerRef':
       return { ...base, kind: 'select', choices: ui.handlerNames.map((n) => ({ value: n, label: n })), selected: [value] };
+    case 'dialogButtons':
+      return {
+        ...base,
+        kind: 'dialogButtons',
+        noButtons: Array.isArray(value),
+        rows: Array.from(Array.isArray(value) ? value : [], (button, i) => ({
+          path: `${path}.${i}`,
+          label: button.label ?? '',
+          handler: buildWidget({ name: 'handler', widget: 'handlerRef', nullable: true }, button.handler, `${path}.${i}.handler`, ui, node)
+        }))
+      };
     case 'point': {
       const p = value && typeof value === 'object' ? value : {};
       if (p.kind) return { ...base, kind: 'point', documentType: field.documentType ?? '', ...referenceParts(p, path) };
@@ -203,6 +207,25 @@ function buildWidget(field, value, path, ui, node) {
 }
 
 /**
+ * Build one field's widget, making a single-choice select show what is really stored: a blank when nothing is, and an unlisted value as itself.
+ * @param {object} field A field descriptor from a node type's `fields` metadata.
+ * @param {*} value The field's current value.
+ * @param {string} path The dotted path to this field.
+ * @param {object} ui Shared build-time context.
+ * @param {object} node The owning node instance.
+ * @returns {object} The widget view model.
+ */
+function buildWidget(field, value, path, ui, node) {
+  const widget = widgetModel(field, value, path, ui, node);
+  if (widget.kind !== 'select' || widget.multiple) return widget;
+  const stored = String(value ?? '');
+  const has = (choice) => widget.choices.some((c) => String(c.value) === choice);
+  if (stored && !has(stored)) widget.choices.push({ value: stored, label: stored });
+  if (!has('') && (widget.nullable || !stored)) widget.choices.unshift({ value: '', label: '', selected: !stored, disabled: !widget.nullable });
+  return widget;
+}
+
+/**
  * Build the view model for one node's field descriptors.
  * @param {object} definition The node type's registered definition.
  * @param {object} node The node instance.
@@ -212,7 +235,8 @@ function buildWidget(field, value, path, ui, node) {
  */
 function buildFields(definition, node, path, ui) {
   return (definition.fields ?? []).map((field) => {
-    const value = node[field.name];
+    const fallback = typeof field.fallback === 'function' ? field.fallback(node) : field.fallback;
+    const value = node[field.name] ?? fallback ?? field.initial;
     const hint = field.widget === 'reference' ? _loc(`GLYPH.REFERENCE_KIND_HINT.${value && typeof value === 'object' ? value.kind : 'uuid'}`) : field.hint ? _loc(field.hint) : null;
     return { label: _loc(field.label), required: !!field.required, hint, widget: buildWidget(field, value, `${path ? `${path}.` : ''}${field.name}`, ui, node) };
   });

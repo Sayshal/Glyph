@@ -136,6 +136,7 @@ registerNodeType('forEach', {
     {
       name: 'pick',
       widget: 'select',
+      fallback: 'all',
       label: 'GLYPH.NODES.forEach.FIELDS.pick.label',
       hint: 'GLYPH.NODES.forEach.FIELDS.pick.hint',
       choices: {

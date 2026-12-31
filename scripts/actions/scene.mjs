@@ -1,14 +1,15 @@
 import { resolveAudience, sendToAudience } from '../audience.mjs';
 import { batchCreate, batchUpdate } from '../batch.mjs';
+import { isModuleActive } from '../capability.mjs';
 import { MODULE } from '../constants.mjs';
 import { historyResetChanges, withTriggersSuppressed } from '../gates.mjs';
 import { registerNodeType } from '../nodes/registry.mjs';
-import { registerRenderIntent, sendRenderIntent } from '../queries.mjs';
+import { LOADING_TIMEOUT, promptRenderIntent, registerRenderIntent } from '../queries.mjs';
 import { resolveNumber, setResult } from '../run-context.mjs';
 import { resolvePoint, resolveReference } from '../targeting.mjs';
 import { toTriggerBehavior } from '../tile-link.mjs';
 import { AUDIENCE_FIELD } from './messaging.mjs';
-import { resolveHidden } from './tile.mjs';
+import { resolveHidden, visibilityMode } from './tile.mjs';
 
 registerNodeType('pauseGame', {
   category: 'scene',
@@ -18,6 +19,7 @@ registerNodeType('pauseGame', {
     {
       name: 'mode',
       widget: 'select',
+      fallback: 'pause',
       label: 'GLYPH.ACTIONS.pauseGame.FIELDS.mode.label',
       choices: { pause: 'GLYPH.PAUSE_MODE.pause', unpause: 'GLYPH.PAUSE_MODE.unpause', toggle: 'GLYPH.PAUSE_MODE.toggle' }
     }
@@ -37,6 +39,7 @@ registerNodeType('toggleAmbientVisibility', {
     {
       name: 'mode',
       widget: 'select',
+      fallback: visibilityMode,
       label: 'GLYPH.ACTIONS.toggleAmbientVisibility.FIELDS.mode.label',
       choices: { show: 'GLYPH.VISIBILITY_MODE.show', hide: 'GLYPH.VISIBILITY_MODE.hide', toggle: 'GLYPH.VISIBILITY_MODE.toggle' }
     }
@@ -68,6 +71,7 @@ registerNodeType('adjustDarkness', {
     {
       name: 'mode',
       widget: 'select',
+      fallback: 'override',
       label: 'GLYPH.ACTIONS.adjustDarkness.FIELDS.mode.label',
       choices: { override: 'GLYPH.DARKNESS_MODE.override', brighten: 'GLYPH.DARKNESS_MODE.brighten', darken: 'GLYPH.DARKNESS_MODE.darken' }
     },
@@ -138,7 +142,7 @@ registerNodeType('changeScene', {
     const scene = await fromUuid(node.sceneUuid);
     if (!(scene instanceof Scene)) return;
     if (node.activate && game.user.isGM) await scene.activate();
-    else await sendToAudience(node.audience, context, 'viewScene', { sceneUuid: scene.uuid });
+    else await sendToAudience(node.audience, context, 'viewScene', { sceneUuid: scene.uuid }, LOADING_TIMEOUT);
   }
 });
 
@@ -178,6 +182,7 @@ registerNodeType('pingLocation', {
     {
       name: 'style',
       widget: 'select',
+      fallback: 'pulse',
       label: 'GLYPH.ACTIONS.pingLocation.FIELDS.style.label',
       choices: { pulse: 'GLYPH.PING_STYLE.pulse', alert: 'GLYPH.PING_STYLE.alert', chevron: 'GLYPH.PING_STYLE.chevron', arrow: 'GLYPH.PING_STYLE.arrow' }
     }
@@ -205,7 +210,7 @@ registerNodeType('resetFog', {
  * Add or remove tokens as Combatants of the viewed encounter.
  * @param {TokenDocument[]} tokens The tokens to add or remove.
  * @param {string} [mode] "add" or "remove"; defaults to add.
- * @param {boolean} [start] Roll initiative and begin the encounter.
+ * @param {boolean} [start] Roll initiative and begin the encounter, or roll for the added tokens when it has already begun.
  */
 async function applyCombatants(tokens, mode, start) {
   if (mode === 'remove') {
@@ -214,7 +219,13 @@ async function applyCombatants(tokens, mode, start) {
   }
   await TokenDocument.createCombatants(tokens);
   const combat = game.combats.viewed;
-  if (!start || !combat || combat.started) return;
+  if (!start || !combat) return;
+  if (combat.started) {
+    if (isModuleActive('roll-call') && !['standard', undefined].includes(ROLLCALL.api.initiativeMode)) return;
+    const ids = combat.combatants.filter((c) => c.initiative === null && tokens.some((t) => t.id === c.tokenId)).map((c) => c.id);
+    if (ids.length) await combat.rollInitiative(ids);
+    return;
+  }
   await combat.rollAll();
   await combat.startCombat();
 }
@@ -228,6 +239,7 @@ registerNodeType('addToCombat', {
     {
       name: 'mode',
       widget: 'select',
+      fallback: 'add',
       label: 'GLYPH.ACTIONS.addToCombat.FIELDS.mode.label',
       choices: { add: 'GLYPH.COMBAT_MODE.add', remove: 'GLYPH.COMBAT_MODE.remove' }
     },
@@ -312,6 +324,7 @@ registerNodeType('changePermissions', {
     {
       name: 'users',
       widget: 'select',
+      fallback: 'everyone',
       label: 'GLYPH.ACTIONS.changePermissions.FIELDS.users.label',
       hint: 'GLYPH.ACTIONS.changePermissions.FIELDS.users.hint',
       choices: {
@@ -351,6 +364,7 @@ registerNodeType('setGameTime', {
     {
       name: 'mode',
       widget: 'select',
+      fallback: 'advance',
       label: 'GLYPH.ACTIONS.setGameTime.FIELDS.mode.label',
       choices: { advance: 'GLYPH.TIME_MODE.advance', timeOfDay: 'GLYPH.TIME_MODE.timeOfDay' }
     },
@@ -388,7 +402,7 @@ registerNodeType('changeGlobalVolume', {
       choices: { globalPlaylistVolume: 'GLYPH.AUDIO_CHANNELS.music', globalAmbientVolume: 'GLYPH.AUDIO_CHANNELS.environment', globalInterfaceVolume: 'GLYPH.AUDIO_CHANNELS.interface' }
     },
     { name: 'volume', widget: 'number', min: 0, max: 1, step: 0.05, label: 'GLYPH.ACTIONS.changeGlobalVolume.FIELDS.volume.label', required: true },
-    { ...AUDIENCE_FIELD, hint: 'GLYPH.ACTIONS.changeGlobalVolume.FIELDS.audience.hint' }
+    { ...AUDIENCE_FIELD, fallback: 'everyone', hint: 'GLYPH.ACTIONS.changeGlobalVolume.FIELDS.audience.hint' }
   ],
   validate(node) {
     if (typeof node.bus !== 'string' || typeof node.volume !== 'number') {
@@ -465,6 +479,9 @@ function wallDoorChanges(node, wall) {
   return changes;
 }
 
+/** @type {object} What Change Wall/Door's restriction fields share. */
+const WALL_RESTRICTION_FIELD = { widget: 'select', nullable: true, hint: 'GLYPH.ACTIONS.changeWallDoor.FIELDS.restriction.hint' };
+
 registerNodeType('changeWallDoor', {
   category: 'scene',
   label: 'GLYPH.ACTIONS.changeWallDoor.label',
@@ -474,20 +491,23 @@ registerNodeType('changeWallDoor', {
     {
       name: 'state',
       widget: 'select',
+      nullable: true,
       label: 'GLYPH.ACTIONS.changeWallDoor.FIELDS.state.label',
+      hint: 'GLYPH.ACTIONS.setDateTime.keepCurrent',
       choices: { open: 'GLYPH.DOOR_STATE.open', closed: 'GLYPH.DOOR_STATE.closed', locked: 'GLYPH.DOOR_STATE.locked', toggle: 'GLYPH.DOOR_STATE.toggle' }
     },
     {
       name: 'doorType',
       widget: 'select',
+      nullable: true,
       label: 'GLYPH.ACTIONS.changeWallDoor.FIELDS.doorType.label',
       hint: 'GLYPH.ACTIONS.changeWallDoor.FIELDS.doorType.hint',
       choices: { none: 'GLYPH.DOOR_TYPE.none', door: 'GLYPH.DOOR_TYPE.door', secret: 'GLYPH.DOOR_TYPE.secret', toggle: 'GLYPH.DOOR_TYPE.toggle' }
     },
-    { name: 'move', widget: 'select', label: 'GLYPH.ACTIONS.changeWallDoor.FIELDS.move.label', hint: 'GLYPH.ACTIONS.changeWallDoor.FIELDS.restriction.hint', choices: WALL_MOVE_CHOICES },
-    { name: 'light', widget: 'select', label: 'GLYPH.ACTIONS.changeWallDoor.FIELDS.light.label', hint: 'GLYPH.ACTIONS.changeWallDoor.FIELDS.restriction.hint', choices: WALL_SENSE_CHOICES },
-    { name: 'sight', widget: 'select', label: 'GLYPH.ACTIONS.changeWallDoor.FIELDS.sight.label', hint: 'GLYPH.ACTIONS.changeWallDoor.FIELDS.restriction.hint', choices: WALL_SENSE_CHOICES },
-    { name: 'sound', widget: 'select', label: 'GLYPH.ACTIONS.changeWallDoor.FIELDS.sound.label', hint: 'GLYPH.ACTIONS.changeWallDoor.FIELDS.restriction.hint', choices: WALL_SENSE_CHOICES }
+    { ...WALL_RESTRICTION_FIELD, name: 'move', label: 'GLYPH.ACTIONS.changeWallDoor.FIELDS.move.label', choices: WALL_MOVE_CHOICES },
+    { ...WALL_RESTRICTION_FIELD, name: 'light', label: 'GLYPH.ACTIONS.changeWallDoor.FIELDS.light.label', choices: WALL_SENSE_CHOICES },
+    { ...WALL_RESTRICTION_FIELD, name: 'sight', label: 'GLYPH.ACTIONS.changeWallDoor.FIELDS.sight.label', choices: WALL_SENSE_CHOICES },
+    { ...WALL_RESTRICTION_FIELD, name: 'sound', label: 'GLYPH.ACTIONS.changeWallDoor.FIELDS.sound.label', choices: WALL_SENSE_CHOICES }
   ],
   validate(node) {
     if (typeof node.wall !== 'object') throw new Error('changeWallDoor.wall must be a reference object.');
@@ -521,7 +541,7 @@ registerNodeType('runMacro', {
     { name: 'macroUuid', widget: 'uuid', documentType: 'Macro', label: 'GLYPH.ACTIONS.runMacro.FIELDS.macroUuid.label', required: true },
     { name: 'args', widget: 'json', label: 'GLYPH.ACTIONS.runMacro.FIELDS.args.label', hint: 'GLYPH.ACTIONS.runMacro.FIELDS.args.hint' },
     { name: 'background', widget: 'boolean', label: 'GLYPH.ACTIONS.runMacro.FIELDS.background.label', hint: 'GLYPH.ACTIONS.runMacro.FIELDS.background.hint' },
-    { ...AUDIENCE_FIELD, hint: 'GLYPH.ACTIONS.runMacro.FIELDS.audience.hint' }
+    { ...AUDIENCE_FIELD, fallback: 'gm', hint: 'GLYPH.ACTIONS.runMacro.FIELDS.audience.hint' }
   ],
   validate(node) {
     if (typeof node.macroUuid !== 'string' || !node.macroUuid) throw new Error('runMacro.macroUuid must be a non-empty string.');
@@ -533,7 +553,7 @@ registerNodeType('runMacro', {
     if (node.audience && node.audience !== 'gm') {
       const users = resolveAudience(node.audience, context);
       if (users.length === 1) {
-        const run = sendRenderIntent(users[0], 'runMacro', { macroUuid: node.macroUuid, args });
+        const run = promptRenderIntent(users[0], 'runMacro', { macroUuid: node.macroUuid, args }, context);
         if (node.background) return;
         setResult(context, await run);
         return;
@@ -610,7 +630,7 @@ registerNodeType('triggerBehavior', {
     { name: 'behavior', widget: 'reference', label: 'GLYPH.ACTIONS.triggerBehavior.FIELDS.behavior.label', required: true },
     { name: 'token', widget: 'reference', label: 'GLYPH.ACTIONS.triggerBehavior.FIELDS.token.label', hint: 'GLYPH.ACTIONS.triggerBehavior.FIELDS.token.hint' },
     { name: 'allowDisabled', widget: 'boolean', label: 'GLYPH.ACTIONS.triggerBehavior.FIELDS.allowDisabled.label' },
-    { name: 'mergeResult', widget: 'boolean', label: 'GLYPH.ACTIONS.triggerBehavior.FIELDS.mergeResult.label', hint: 'GLYPH.ACTIONS.triggerBehavior.FIELDS.mergeResult.hint' },
+    { name: 'mergeResult', widget: 'boolean', fallback: true, label: 'GLYPH.ACTIONS.triggerBehavior.FIELDS.mergeResult.label', hint: 'GLYPH.ACTIONS.triggerBehavior.FIELDS.mergeResult.hint' },
     { name: 'startTag', widget: 'text', label: 'GLYPH.ACTIONS.triggerBehavior.FIELDS.startTag.label', hint: 'GLYPH.ACTIONS.triggerBehavior.FIELDS.startTag.hint' }
   ],
   validate(node) {
@@ -642,11 +662,12 @@ registerNodeType('teleportToken', {
     {
       name: 'placement',
       widget: 'select',
+      fallback: 'random',
       label: 'GLYPH.ACTIONS.teleportToken.FIELDS.placement.label',
       choices: { random: 'GLYPH.TELEPORT_PLACEMENT.random', center: 'GLYPH.TELEPORT_PLACEMENT.center', relative: 'GLYPH.TELEPORT_PLACEMENT.relative' }
     },
-    { name: 'snap', widget: 'boolean', label: 'GLYPH.ACTIONS.teleportToken.FIELDS.snap.label' },
-    { name: 'avoidOccupied', widget: 'boolean', label: 'GLYPH.ACTIONS.teleportToken.FIELDS.avoidOccupied.label' },
+    { name: 'snap', widget: 'boolean', fallback: true, label: 'GLYPH.ACTIONS.teleportToken.FIELDS.snap.label' },
+    { name: 'avoidOccupied', widget: 'boolean', fallback: true, label: 'GLYPH.ACTIONS.teleportToken.FIELDS.avoidOccupied.label' },
     { name: 'pan', widget: 'boolean', label: 'GLYPH.ACTIONS.teleportToken.FIELDS.pan.label' },
     { name: 'keepOrigin', widget: 'boolean', label: 'GLYPH.ACTIONS.teleportToken.FIELDS.keepOrigin.label', hint: 'GLYPH.ACTIONS.teleportToken.FIELDS.keepOrigin.hint' },
     {
@@ -709,6 +730,7 @@ registerNodeType('toggleTriggerBehavior', {
     {
       name: 'mode',
       widget: 'select',
+      fallback: 'toggle',
       label: 'GLYPH.ACTIONS.toggleTriggerBehavior.FIELDS.mode.label',
       choices: { enable: 'GLYPH.TOGGLE_MODE.enable', disable: 'GLYPH.TOGGLE_MODE.disable', toggle: 'GLYPH.TOGGLE_MODE.toggle' }
     }

@@ -62,6 +62,7 @@ export default [
         RegionBehavior: 'readonly',
         RegionDocument: 'readonly',
         Roll: 'readonly',
+        ROLLCALL: 'readonly',
         RollTable: 'readonly',
         saveAs: 'readonly',
         Scene: 'readonly',

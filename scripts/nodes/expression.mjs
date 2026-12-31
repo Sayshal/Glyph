@@ -301,6 +301,7 @@ const FUNCTIONS = {
   hasItem: ([ref, name]) => !!toActor(ref)?.items.find((i) => i.name?.toLowerCase() === String(name).toLowerCase()),
   itemCount: ([ref, name]) => matchingItems(toActor(ref), String(name)).length,
   itemQuantity: ([ref, name]) => matchingItems(toActor(ref), String(name)).reduce((total, item) => total + Number(item.system?.quantity ?? 1), 0),
+  combatStarted: () => !!game.combats.viewed?.started,
   chance: ([percent]) => Math.random() * 100 < Number(percent),
   roll: async ([formula]) => (await new Roll(String(formula)).evaluate({ allowInteractive: false })).total,
   count: ([id], context) => resolveCollection(id, context).length,

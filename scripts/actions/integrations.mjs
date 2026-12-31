@@ -6,6 +6,7 @@ import { resolveReference } from '../targeting.mjs';
 const STATE_FIELD = {
   name: 'state',
   widget: 'select',
+  fallback: 'add',
   label: 'GLYPH.ACTIONS.FIELDS.state.label',
   choices: { add: 'GLYPH.STATE.add', remove: 'GLYPH.STATE.remove', toggle: 'GLYPH.STATE.toggle' }
 };

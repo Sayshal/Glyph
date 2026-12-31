@@ -136,6 +136,7 @@ registerNodeType('setCurrent', {
     {
       name: 'action',
       widget: 'select',
+      fallback: 'add',
       label: 'GLYPH.ACTIONS.setCurrent.FIELDS.action.label',
       choices: { add: 'GLYPH.CURRENT_ACTION.add', remove: 'GLYPH.CURRENT_ACTION.remove', replace: 'GLYPH.CURRENT_ACTION.replace', clear: 'GLYPH.CURRENT_ACTION.clear' }
     },

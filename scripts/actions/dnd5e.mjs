@@ -52,11 +52,11 @@ export function registerDnd5eActions() {
       { name: 'actor', widget: 'reference', documentType: 'Actor', label: 'GLYPH.ACTIONS.dnd5eAttack.FIELDS.actor.label', required: true },
       { name: 'itemId', widget: 'text', label: 'GLYPH.ACTIONS.dnd5eAttack.FIELDS.itemId.label', hint: 'GLYPH.ACTIONS.dnd5eAttack.FIELDS.itemId.hint', required: true },
       { name: 'target', widget: 'reference', label: 'GLYPH.ACTIONS.dnd5eAttack.FIELDS.target.label', hint: 'GLYPH.ACTIONS.dnd5eAttack.FIELDS.target.hint' },
-      { name: 'chatCard', widget: 'boolean', label: 'GLYPH.ACTIONS.dnd5eAttack.FIELDS.chatCard.label' },
+      { name: 'chatCard', widget: 'boolean', fallback: true, label: 'GLYPH.ACTIONS.dnd5eAttack.FIELDS.chatCard.label' },
       { name: 'cardOnly', widget: 'boolean', label: 'GLYPH.ACTIONS.dnd5eAttack.FIELDS.cardOnly.label', hint: 'GLYPH.ACTIONS.dnd5eAttack.FIELDS.cardOnly.hint' },
-      { name: 'fastForward', widget: 'boolean', label: 'GLYPH.ACTIONS.dnd5eAttack.FIELDS.fastForward.label', hint: 'GLYPH.ACTIONS.dnd5eAttack.FIELDS.fastForward.hint' },
+      { name: 'fastForward', widget: 'boolean', fallback: true, label: 'GLYPH.ACTIONS.dnd5eAttack.FIELDS.fastForward.label', hint: 'GLYPH.ACTIONS.dnd5eAttack.FIELDS.fastForward.hint' },
       { name: 'rollDamage', widget: 'boolean', label: 'GLYPH.ACTIONS.dnd5eAttack.FIELDS.rollDamage.label' },
-      { name: 'rollMode', widget: 'rollMode', label: 'GLYPH.ACTIONS.dnd5eAttack.FIELDS.rollMode.label' }
+      { name: 'rollMode', widget: 'rollMode', nullable: true, label: 'GLYPH.ACTIONS.dnd5eAttack.FIELDS.rollMode.label' }
     ],
     validate(node) {
       if (typeof node.actor !== 'object') throw new Error('dnd5eAttack.actor must be a reference object.');

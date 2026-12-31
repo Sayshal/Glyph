@@ -2,7 +2,7 @@ import { sendToAudience } from '../audience.mjs';
 import { batchUpdate } from '../batch.mjs';
 import { MODULE } from '../constants.mjs';
 import { registerNodeType } from '../nodes/registry.mjs';
-import { registerRenderIntent } from '../queries.mjs';
+import { LOADING_TIMEOUT, registerRenderIntent } from '../queries.mjs';
 import { resolvePoint, resolveReference } from '../targeting.mjs';
 import { applyTileTransition } from '../tile-transitions.mjs';
 import { expandWildcardPaths } from '../wildcard.mjs';
@@ -80,6 +80,7 @@ registerNodeType('changeTileImage', {
     {
       name: 'select',
       widget: 'select',
+      fallback: 'direct',
       label: 'GLYPH.ACTIONS.changeTileImage.FIELDS.select.label',
       choices: {
         direct: 'GLYPH.IMAGE_SELECT.direct',
@@ -99,6 +100,7 @@ registerNodeType('changeTileImage', {
     {
       name: 'transition',
       widget: 'select',
+      fallback: 'none',
       label: 'GLYPH.ACTIONS.changeTileImage.FIELDS.transition.label',
       choices: {
         none: 'GLYPH.TRANSITION.none',
@@ -115,7 +117,7 @@ registerNodeType('changeTileImage', {
         'bump-random': 'GLYPH.TRANSITION.bumpRandom'
       }
     },
-    { name: 'duration', widget: 'number', min: 50, step: 50, label: 'GLYPH.ACTIONS.changeTileImage.FIELDS.duration.label', hint: 'GLYPH.ACTIONS.changeTileImage.FIELDS.duration.hint' },
+    { name: 'duration', widget: 'number', initial: 500, min: 50, step: 50, label: 'GLYPH.ACTIONS.changeTileImage.FIELDS.duration.label', hint: 'GLYPH.ACTIONS.changeTileImage.FIELDS.duration.hint' },
     { name: 'repeat', widget: 'number', min: 1, label: 'GLYPH.ACTIONS.changeTileImage.FIELDS.repeat.label', hint: 'GLYPH.ACTIONS.changeTileImage.FIELDS.repeat.hint' }
   ],
   validate(node) {
@@ -152,7 +154,7 @@ registerNodeType('preloadTileImages', {
   fields: [
     { name: 'images', widget: 'json', label: 'GLYPH.ACTIONS.preloadTileImages.FIELDS.images.label', hint: 'GLYPH.ACTIONS.preloadTileImages.FIELDS.images.hint' },
     { name: 'tile', widget: 'reference', label: 'GLYPH.ACTIONS.preloadTileImages.FIELDS.tile.label', hint: 'GLYPH.ACTIONS.preloadTileImages.FIELDS.tile.hint' },
-    AUDIENCE_FIELD
+    { ...AUDIENCE_FIELD, fallback: 'everyone' }
   ],
   validate(node) {
     if (node.images !== undefined && !Array.isArray(node.images)) throw new Error('preloadTileImages.images must be an array.');
@@ -164,7 +166,7 @@ registerNodeType('preloadTileImages', {
     const images = await expandWildcardPaths(configured.filter((path) => typeof path === 'string' && path));
     if (tile?.texture?.src) images.push(tile.texture.src);
     if (!images.length) return;
-    await sendToAudience(node.audience ?? 'everyone', context, 'preloadTileImages', { images: [...new Set(images)] });
+    await sendToAudience(node.audience ?? 'everyone', context, 'preloadTileImages', { images: [...new Set(images)] }, LOADING_TIMEOUT);
   }
 });
 
@@ -221,8 +223,8 @@ registerNodeType('tileVideo', {
         toggle: 'GLYPH.VIDEO_STATE.toggle'
       }
     },
-    { name: 'offset', widget: 'number', min: 0, step: 0.1, label: 'GLYPH.ACTIONS.tileVideo.FIELDS.offset.label', hint: 'GLYPH.ACTIONS.tileVideo.FIELDS.offset.hint' },
-    { ...AUDIENCE_FIELD, hint: 'GLYPH.ACTIONS.tileVideo.FIELDS.audience.hint' }
+    { name: 'offset', widget: 'number', nullable: true, min: 0, step: 0.1, label: 'GLYPH.ACTIONS.tileVideo.FIELDS.offset.label', hint: 'GLYPH.ACTIONS.tileVideo.FIELDS.offset.hint' },
+    { ...AUDIENCE_FIELD, fallback: 'everyone', hint: 'GLYPH.ACTIONS.tileVideo.FIELDS.audience.hint' }
   ],
   validate(node) {
     if (typeof node.tile !== 'object' || typeof node.state !== 'string') {
@@ -238,13 +240,22 @@ registerNodeType('tileVideo', {
 });
 
 /**
+ * Resolve a visibility node's mode, honouring the legacy `hidden` boolean.
+ * @param {object} node A visibility node.
+ * @returns {string} One of "show", "hide", "toggle".
+ */
+export function visibilityMode(node) {
+  return node.mode ?? (node.hidden === undefined ? 'toggle' : node.hidden ? 'hide' : 'show');
+}
+
+/**
  * Resolve a visibility node's target `hidden` state, honouring the legacy boolean `hidden` field.
  * @param {object} node A `toggleTileVisibility`/`toggleAmbientVisibility` node.
  * @param {object} doc The document being updated, read for toggle mode.
  * @returns {boolean} The `hidden` value to write.
  */
 export function resolveHidden(node, doc) {
-  const mode = node.mode ?? (node.hidden === undefined ? 'toggle' : node.hidden ? 'hide' : 'show');
+  const mode = visibilityMode(node);
   return mode === 'toggle' ? !doc.hidden : mode === 'hide';
 }
 
@@ -266,6 +277,7 @@ registerNodeType('toggleTileVisibility', {
     {
       name: 'mode',
       widget: 'select',
+      fallback: visibilityMode,
       label: 'GLYPH.ACTIONS.toggleTileVisibility.FIELDS.mode.label',
       choices: { show: 'GLYPH.VISIBILITY_MODE.show', hide: 'GLYPH.VISIBILITY_MODE.hide', toggle: 'GLYPH.VISIBILITY_MODE.toggle' }
     },

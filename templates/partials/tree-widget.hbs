@@ -22,6 +22,27 @@
   {{else if (eq kind "file")}}
     <file-picker data-path="{{path}}" data-field="{{fieldName}}" data-widget="{{widgetName}}" type="{{filePickerType}}"
       value="{{value}}"></file-picker>
+  {{else if (eq kind "dialogButtons")}}
+    <div class="glyph-dialog-buttons">
+      {{#each rows as |row|}}
+        <div class="glyph-dialog-button">
+          <input type="text" data-path="{{row.path}}.label" value="{{row.label}}"
+            placeholder="{{localize 'ATLAS.Common.Label'}}" aria-label="{{localize 'ATLAS.Common.Label'}}">
+          <select data-path="{{row.handler.path}}"
+            aria-label="{{localize 'GLYPH.TABS.program'}}">{{selectOptions row.handler.choices selected=row.handler.selected}}</select>
+          <button type="button" data-line-action="delete-button" data-path="{{../path}}" data-index="{{@index}}"
+            aria-label="{{localize 'GLYPH.TREE.delete'}}" data-tooltip><i class="fa-solid fa-trash"></i></button>
+        </div>
+      {{else}}
+        <select data-path="{{path}}" data-widget="json">
+          <option value="">{{localize "GLYPH.ACTIONS.showDialog.FIELDS.buttons.confirm"}}</option>
+          <option value="[]" {{#if noButtons}}selected{{/if}}>{{localize "GLYPH.ACTIONS.showDialog.FIELDS.buttons.none"}}</option>
+        </select>
+      {{/each}}
+      <button type="button" data-line-action="add-button" data-path="{{path}}">
+        <i class="fa-solid fa-plus"></i> {{localize "GLYPH.ACTIONS.showDialog.FIELDS.buttons.add"}}
+      </button>
+    </div>
   {{else if (eq kind "tagRef")}}
     <div class="glyph-tag-ref">
       <input type="text" list="{{listId}}" data-path="{{path}}" data-field="{{fieldName}}" data-widget="{{widgetName}}"

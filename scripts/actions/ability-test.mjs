@@ -1,7 +1,7 @@
 import { getAbilityTestAdapter, getAbilityTestTypes } from '../ability-test-adapters.mjs';
-import { resolveRollPrompter } from '../audience.mjs';
+import { promptRoll } from '../audience.mjs';
 import { registerNodeType } from '../nodes/registry.mjs';
-import { registerRenderIntent, sendRenderIntent } from '../queries.mjs';
+import { registerRenderIntent } from '../queries.mjs';
 import { resolveActorReference } from '../targeting.mjs';
 
 registerRenderIntent('abilityTestRoll', async ({ actorUuid, testType, ability, dc }) => {
@@ -41,23 +41,10 @@ registerNodeType('abilityTest', {
     if (types && !types.includes(node.testType)) throw new Error(`abilityTest: type "${node.testType}" is not available on ${game.system.id}.`);
     const actor = resolveActorReference(node.actor, context);
     if (!actor) return;
-    const result = node.prompt ? await promptRoll(actor, node) : await adapter(actor, node.testType, node.ability, node.dc, false);
+    const result = node.prompt
+      ? await promptRoll(actor, node.testType, 'abilityTestRoll', { testType: node.testType, ability: node.ability, dc: node.dc }, context)
+      : await adapter(actor, node.testType, node.ability, node.dc, false);
     if (result === null) ATLAS.log(2, `Glyph: "${actor.name}" answered no ${node.testType}; {{previous}} is null rather than a failure.`);
     context.previous = result;
   }
 });
-
-/**
- * Ask the actor's owning client to roll, opening the system's own dialog there.
- * @param {Actor} actor The actor to roll for.
- * @param {object} node The abilityTest node being executed.
- * @returns {Promise<boolean|null>} Whether the roll met the DC, or null when nobody answered.
- */
-async function promptRoll(actor, node) {
-  const user = resolveRollPrompter(actor);
-  if (!user) {
-    ATLAS.log(2, `Glyph: nobody is connected to roll a ${node.testType} for "${actor.name}".`);
-    return null;
-  }
-  return sendRenderIntent(user, 'abilityTestRoll', { actorUuid: actor.uuid, testType: node.testType, ability: node.ability, dc: node.dc });
-}

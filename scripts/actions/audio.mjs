@@ -73,10 +73,11 @@ registerNodeType('playSound', {
   fields: [
     { name: 'path', widget: 'file', filePickerType: 'audio', label: 'GLYPH.ACTIONS.playSound.FIELDS.path.label', hint: 'GLYPH.ACTIONS.playSound.FIELDS.path.hint', required: true },
     { name: 'loop', widget: 'boolean', label: 'GLYPH.ACTIONS.playSound.FIELDS.loop.label' },
-    { name: 'volume', widget: 'number', min: 0, max: 1, step: 0.05, label: 'GLYPH.ACTIONS.playSound.FIELDS.volume.label' },
+    { name: 'volume', widget: 'number', initial: 1, nullable: true, min: 0, max: 1, step: 0.05, label: 'GLYPH.ACTIONS.playSound.FIELDS.volume.label' },
     {
       name: 'channel',
       widget: 'select',
+      initial: 'interface',
       label: 'GLYPH.ACTIONS.playSound.FIELDS.channel.label',
       choices: { music: 'GLYPH.AUDIO_CHANNELS.music', environment: 'GLYPH.AUDIO_CHANNELS.environment', interface: 'GLYPH.AUDIO_CHANNELS.interface' }
     },
@@ -85,7 +86,7 @@ registerNodeType('playSound', {
     { name: 'preventOverlap', widget: 'boolean', label: 'GLYPH.ACTIONS.playSound.FIELDS.preventOverlap.label', hint: 'GLYPH.ACTIONS.playSound.FIELDS.preventOverlap.hint' },
     { name: 'waitForCompletion', widget: 'boolean', label: 'GLYPH.ACTIONS.playSound.FIELDS.waitForCompletion.label', hint: 'GLYPH.ACTIONS.playSound.FIELDS.waitForCompletion.hint' },
     { name: 'fadeIn', widget: 'number', min: 0, step: 0.5, label: 'GLYPH.ACTIONS.playSound.FIELDS.fadeIn.label', hint: 'GLYPH.ACTIONS.playSound.FIELDS.fadeIn.hint' },
-    AUDIENCE_FIELD
+    { ...AUDIENCE_FIELD, fallback: 'everyone' }
   ],
   validate(node) {
     if (typeof node.path !== 'string' || !node.path) throw new Error('playSound.path must be a non-empty string.');
@@ -169,6 +170,7 @@ registerNodeType('stopSound', {
     {
       name: 'state',
       widget: 'select',
+      fallback: 'stop',
       label: 'GLYPH.ACTIONS.stopSound.FIELDS.state.label',
       choices: { stop: 'GLYPH.SOUND_STATE.stop', pause: 'GLYPH.SOUND_STATE.pause' }
     }
@@ -241,6 +243,7 @@ registerNodeType('playPlaylist', {
     {
       name: 'state',
       widget: 'select',
+      fallback: 'play',
       label: 'GLYPH.ACTIONS.playPlaylist.FIELDS.state.label',
       choices: {
         play: 'GLYPH.PLAYLIST_STATE.play',
@@ -250,7 +253,7 @@ registerNodeType('playPlaylist', {
         previous: 'GLYPH.PLAYLIST_STATE.previous'
       }
     },
-    { name: 'volume', widget: 'number', min: 0, max: 1, step: 0.05, label: 'GLYPH.ACTIONS.playPlaylist.FIELDS.volume.label' },
+    { name: 'volume', widget: 'number', nullable: true, min: 0, max: 1, step: 0.05, label: 'GLYPH.ACTIONS.playPlaylist.FIELDS.volume.label', hint: 'GLYPH.ACTIONS.setDateTime.keepCurrent' },
     { name: 'loop', widget: 'boolean', label: 'GLYPH.ACTIONS.playPlaylist.FIELDS.loop.label' }
   ],
   validate(node) {

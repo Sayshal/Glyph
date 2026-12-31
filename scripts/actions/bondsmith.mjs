@@ -15,6 +15,7 @@ export function registerBondsmithActions() {
       {
         name: 'mode',
         widget: 'select',
+        fallback: 'set',
         label: 'GLYPH.ACTIONS.bondsmithStanding.FIELDS.mode.label',
         required: true,
         choices: { set: 'GLYPH.ALTER_MODE.set', add: 'GLYPH.ALTER_MODE.add' }

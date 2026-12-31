@@ -13,6 +13,7 @@ export function registerMinstrelActions() {
       {
         name: 'mode',
         widget: 'select',
+        fallback: 'apply',
         label: 'GLYPH.ACTIONS.minstrelMood.FIELDS.mode.label',
         required: true,
         choices: { apply: 'GLYPH.MOOD_MODE.apply', stop: 'GLYPH.MOOD_MODE.stop' }

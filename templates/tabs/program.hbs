@@ -9,6 +9,14 @@
             <option value="{{name}}" {{#if (eq name ../selectedHandler)}}selected{{/if}}>{{name}}</option>
           {{/each}}
         </select>
+        <button type="button" class="icon fa-solid fa-plus" data-line-action="add-handler"
+          aria-label="{{localize 'GLYPH.TREE.newProgram'}}" data-tooltip></button>
+        {{#if canRenameHandler}}
+          <button type="button" class="icon fa-solid fa-pen" data-line-action="rename-handler"
+            aria-label="{{localize 'GLYPH.TREE.renameProgram'}}" data-tooltip></button>
+          <button type="button" class="icon fa-solid fa-trash" data-line-action="delete-handler"
+            aria-label="{{localize 'GLYPH.TREE.deleteProgram'}}" data-tooltip></button>
+        {{/if}}
       </div>
       <p class="hint">{{localize "GLYPH.TREE.editingHandlerHint"}}</p>
     </div>

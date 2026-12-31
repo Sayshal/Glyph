@@ -2,6 +2,7 @@ const nodeTypes = new Map();
 
 /**
  * @typedef {object} NodeTypeDefinition
+ * @property {object[]} [fields] The form fields. A field's `initial` is saved into new nodes and shown when nothing is saved; its `fallback`, a value or a function of the node, is only shown.
  * @property {(node: object) => void} [validate] Throws if the node's config is invalid.
  * @property {(node: object, context: object) => Promise<void>} execute Runs the node once, against a run context.
  * @property {(pairs: {node: object, context: object}[]) => Promise<void>} [batchExecute] Replaces N sequential `execute` calls from a single-node `forEach` body with one coalesced pass.

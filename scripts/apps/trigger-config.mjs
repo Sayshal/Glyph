@@ -4,7 +4,7 @@ import { listResolvers } from '../targeting.mjs';
 import { applyTemplate, listTemplates, saveTemplate } from '../templates.mjs';
 import { Combobox } from './combobox.mjs';
 import { buildTree } from './program-tree-builder.mjs';
-import { deleteAtPath, getAtPath, moveAtPath, scaffoldNode, widgetDefault } from './program-tree-ops.mjs';
+import { deleteAtPath, getAtPath, moveAtPath, renameHandlerRefs, scaffoldNode, widgetDefault } from './program-tree-ops.mjs';
 
 const { DocumentSheetV2 } = foundry.applications.api;
 const { HandlebarsApplicationMixin } = foundry.applications.api;
@@ -20,7 +20,7 @@ const PARENT_WIDGET_BY_LEAF = new Map([
 
 /** The authoring sheet for `glyph.trigger` RegionBehaviors, replacing the generic RegionBehaviorConfig. */
 export class TriggerBehaviorConfig extends HandlebarsApplicationMixin(DocumentSheetV2) {
-  /** @type {string|null} The event/pseudoEvent (or "manual") whose handler tree the Program tab shows. */
+  /** @type {string|null} The handler whose tree the Program tab shows: an event, a pseudo-event, "manual", or any other stored handler. */
   #selectedHandler = null;
 
   /** @type {Set<string>} Node paths currently expanded in the Program tab tree. */
@@ -142,10 +142,12 @@ export class TriggerBehaviorConfig extends HandlebarsApplicationMixin(DocumentSh
    */
   _prepareProgramContext(context) {
     const system = this.document.system;
-    const handlerNames = [...new Set([...system.events, ...system.pseudoEvents, 'manual'])];
+    const eventNames = new Set([...system.events, ...system.pseudoEvents, 'manual']);
+    const handlerNames = [...new Set([...eventNames, ...Object.keys(system.handlers)])];
     if (!this.#selectedHandler || !handlerNames.includes(this.#selectedHandler)) this.#selectedHandler = handlerNames[0] ?? null;
     context.handlerNames = handlerNames;
     context.selectedHandler = this.#selectedHandler;
+    context.canRenameHandler = !eventNames.has(this.#selectedHandler);
     context.hasPendingChanges = this.#pendingTrees.has(this.#selectedHandler);
     context.pendingError = this.#pendingTrees.get(this.#selectedHandler)?.error ?? null;
     const tree = this.#pendingTrees.get(this.#selectedHandler)?.tree ?? system.handlers[this.#selectedHandler] ?? { type: 'sequence', children: [] };
@@ -265,6 +267,21 @@ export class TriggerBehaviorConfig extends HandlebarsApplicationMixin(DocumentSh
         node.enabled = node.enabled === false;
       });
     }
+    if (lineAction === 'add-handler') return this.#addHandler();
+    if (lineAction === 'rename-handler') return this.#renameHandler();
+    if (lineAction === 'delete-handler') return this.#deleteHandler();
+    if (lineAction === 'add-button') {
+      return this.#mutateHandler((tree) => {
+        const buttons = getAtPath(tree, path);
+        foundry.utils.setProperty(tree, path, [...(Array.isArray(buttons) ? buttons : []), { label: '' }]);
+      });
+    }
+    if (lineAction === 'delete-button') {
+      return this.#mutateHandler((tree) => {
+        const buttons = getAtPath(tree, path).toSpliced(Number(index), 1);
+        foundry.utils.setProperty(tree, path, buttons.length ? buttons : '');
+      });
+    }
     if (lineAction === 'delete-history') {
       const history = this.document.getFlag(MODULE.ID, 'history') ?? [];
       history.splice(Number(index), 1);
@@ -283,6 +300,7 @@ export class TriggerBehaviorConfig extends HandlebarsApplicationMixin(DocumentSh
       if (!uuid) return;
       await applyTemplate(this.document, uuid);
       this.#pendingTrees.clear();
+      this.#selectedHandler = null;
       return this.render({ parts: ['general', 'program'] });
     }
   }
@@ -322,11 +340,81 @@ export class TriggerBehaviorConfig extends HandlebarsApplicationMixin(DocumentSh
 
   /** Prompt for a name and save this behavior's configuration as a reusable template. */
   async #saveTemplate() {
-    const content = await foundry.applications.handlebars.renderTemplate(`modules/${MODULE.ID}/templates/partials/save-template-dialog.hbs`, {});
-    const result = await foundry.applications.api.DialogV2.input({ window: { title: _loc('GLYPH.TEMPLATES.save') }, content });
-    if (!result?.name) return;
-    await saveTemplate(this.document, result.name);
+    const name = await this.#promptName('GLYPH.TEMPLATES.save', 'GLYPH.TEMPLATES.nameLabel');
+    if (!name) return;
+    await saveTemplate(this.document, name);
     this.render({ parts: ['general'] });
+  }
+
+  /**
+   * Ask for a name.
+   * @param {string} title The dialog's title key.
+   * @param {string} label The input's label key.
+   * @param {string} [value] The name to start from.
+   * @returns {Promise<string|undefined>} The trimmed name, or undefined when dismissed.
+   */
+  async #promptName(title, label, value = '') {
+    const content = await foundry.applications.handlebars.renderTemplate(`modules/${MODULE.ID}/templates/partials/name-dialog.hbs`, { label, value });
+    const result = await foundry.applications.api.DialogV2.input({ window: { title: _loc(title) }, content });
+    return result?.name?.trim();
+  }
+
+  /**
+   * Ask for a program name this trigger doesn't use yet.
+   * @param {string} title The dialog's title key.
+   * @param {string} [value] The name to start from.
+   * @returns {Promise<string|null>} The name, or null when dismissed, unchanged or refused.
+   */
+  async #promptHandlerName(title, value) {
+    const name = await this.#promptName(title, 'ATLAS.Common.Name', value);
+    if (!name || name === value) return null;
+    const { events, pseudoEvents, handlers } = this.document.system;
+    if (name === 'manual' || name in handlers || events.has(name) || pseudoEvents.has(name)) {
+      ui.notifications.warn('GLYPH.NOTIFICATIONS.ProgramNameTaken', { format: { name } });
+      return null;
+    }
+    if (name.includes('.')) {
+      ui.notifications.warn('GLYPH.NOTIFICATIONS.ProgramNamePeriod', { localize: true });
+      return null;
+    }
+    return name;
+  }
+
+  /** Add an empty program under a new name. */
+  async #addHandler() {
+    const name = await this.#promptHandlerName('GLYPH.TREE.newProgram');
+    if (!name) return;
+    return this.#updateHandlers(name, (handlers) => {
+      handlers[name] = { type: 'sequence', children: [] };
+    });
+  }
+
+  /** Rename the selected program, along with every field in this trigger that names it. */
+  async #renameHandler() {
+    const from = this.#selectedHandler;
+    const to = await this.#promptHandlerName('GLYPH.TREE.renameProgram', from);
+    if (!to) return;
+    return this.#updateHandlers(to, (handlers) => {
+      handlers[to] = handlers[from];
+      delete handlers[from];
+      if (this.#pendingTrees.has(from)) this.#pendingTrees.set(to, this.#pendingTrees.get(from));
+      this.#pendingTrees.delete(from);
+      for (const tree of Object.values(handlers)) renameHandlerRefs(tree, from, to);
+      for (const { tree } of this.#pendingTrees.values()) renameHandlerRefs(tree, from, to);
+    });
+  }
+
+  /** Delete the selected program, after confirmation. */
+  async #deleteHandler() {
+    const name = this.#selectedHandler;
+    const prompt = document.createElement('p');
+    prompt.textContent = _loc('GLYPH.TREE.deleteProgramPrompt', { name });
+    const confirmed = await foundry.applications.api.DialogV2.confirm({ window: { title: 'GLYPH.TREE.deleteProgram' }, content: prompt.outerHTML });
+    if (!confirmed) return;
+    return this.#updateHandlers(null, (handlers) => {
+      delete handlers[name];
+      this.#pendingTrees.delete(name);
+    });
   }
 
   /**
@@ -412,9 +500,32 @@ export class TriggerBehaviorConfig extends HandlebarsApplicationMixin(DocumentSh
    * @param {(tree: object) => void} mutator Mutates a cloned copy of the handler's tree in place.
    */
   #mutateHandler(mutator) {
-    this.#mutationQueue = this.#mutationQueue
-      .then(() => this.#doMutateHandler(mutator))
-      .catch((error) => ui.notifications.error('GLYPH.NOTIFICATIONS.SaveFailed', { format: { error: error.message }, console: true }));
+    return this.#enqueue(() => this.#doMutateHandler(mutator));
+  }
+
+  /**
+   * Change this trigger's set of programs, queued behind any tree edit, then show one of them.
+   * @param {string|null} selected The program to show afterwards, or null for the first.
+   * @param {(handlers: object) => void} mutator Mutates a cloned copy of the stored programs in place.
+   */
+  #updateHandlers(selected, mutator) {
+    return this.#enqueue(async () => {
+      const handlers = this.document.system.toObject().handlers;
+      mutator(handlers);
+      await this.document.update({ 'system.handlers': foundry.data.operators.ForcedReplacement.create(handlers) });
+      this.#selectedHandler = selected;
+      this.#expanded.clear();
+      return this.render({ parts: ['program'] });
+    });
+  }
+
+  /**
+   * Run an edit after every edit already waiting.
+   * @param {() => Promise<void>} edit The edit to run.
+   * @returns {Promise<void>}
+   */
+  #enqueue(edit) {
+    this.#mutationQueue = this.#mutationQueue.then(edit).catch((error) => ui.notifications.error('GLYPH.NOTIFICATIONS.SaveFailed', { format: { error: error.message }, console: true }));
     return this.#mutationQueue;
   }
 

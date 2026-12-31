@@ -3,7 +3,7 @@ import { checkGates, isSuppressed, recordFailure } from '../gates.mjs';
 import { runNode } from '../nodes/executor.mjs';
 import { ProgramField, hasLanding } from '../nodes/program-field.mjs';
 import '../nodes/types.mjs';
-import { registerRenderIntent, sendRenderIntent } from '../queries.mjs';
+import { deliverRenderIntent, registerRenderIntent } from '../queries.mjs';
 import { activeRuns, createRunContext } from '../run-context.mjs';
 
 registerRenderIntent('triggerFailed', ({ region, error }) => ui.notifications.error('GLYPH.NOTIFICATIONS.TriggerFailed', { format: { region, error } }));
@@ -137,7 +137,7 @@ export class TriggerRegionBehaviorType extends foundry.data.regionBehaviors.Regi
   /**
    * Run this behavior's handler for `event`, gating first.
    * @param {object} event A core RegionEvent or a pseudo-event.
-   * @param {{startTag?: string, anyHandler?: boolean}} [options] `startTag` jumps straight to a landing instead of running from the top; `anyHandler` lets an on-demand caller fall back to the manual or sole handler when the event names none.
+   * @param {{startTag?: string, anyHandler?: boolean, followUp?: boolean}} [options] `startTag` jumps straight to a landing instead of running from the top; `anyHandler` lets an on-demand caller fall back to the manual or sole handler when the event names none; `followUp` continues a run that already passed the gates.
    * @returns {Promise<object|null>} The finished run's context, or null if it didn't run.
    */
   async run(event, options = {}) {
@@ -171,11 +171,12 @@ export class TriggerRegionBehaviorType extends foundry.data.regionBehaviors.Regi
    * Gate and execute one already-queued trigger.
    * @param {RunSource} source The normalized run source.
    * @param {object} handler The handler tree to run.
-   * @param {{startTag?: string}} options `startTag` jumps straight to a landing before the first child runs.
+   * @param {{startTag?: string, followUp?: boolean}} options The options given to `run`.
    * @returns {Promise<object|null>} The finished run's context, or null if it didn't run.
    */
   async #runQueued(source, handler, options) {
-    if (!(await checkGates(this.parent, source.event))) return null;
+    if (this.parent.disabled && !options.anyHandler && TriggerRegionBehaviorType.PSEUDO_EVENTS.includes(source.event.name)) return null;
+    if (!(await checkGates(this.parent, source.event, options))) return null;
     const context = createRunContext(source, this.parent);
     if (options.startTag) context.control.goto = options.startTag;
     activeRuns.set(this.parent.uuid, context);
@@ -185,7 +186,7 @@ export class TriggerRegionBehaviorType extends foundry.data.regionBehaviors.Regi
     } catch (error) {
       ATLAS.log(1, `Glyph: Trigger "${source.event.name}" on Region "${source.region.name}" failed.`, error);
       await recordFailure(this.parent, source.event, error);
-      await sendRenderIntent(source.event.user, 'triggerFailed', { region: source.region.name, error: error.message });
+      await deliverRenderIntent(source.event.user, 'triggerFailed', { region: source.region.name, error: error.message });
       return null;
     } finally {
       if (activeRuns.get(this.parent.uuid) === context) activeRuns.delete(this.parent.uuid);
